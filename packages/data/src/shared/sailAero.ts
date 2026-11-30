@@ -21,8 +21,10 @@ export interface SailAeroTable {
   readonly stallOnset: CitedValue
   /** rad above the ideal angle at which the section is fully stalled. */
   readonly stallEnd: CitedValue
-  /** Chord lengths of travel over which the attachment number follows its steady value. */
+  /** Chord lengths of travel over which a section that has let go takes hold again. */
   readonly attachmentLag: CitedValue
+  /** Chord lengths of travel over which a section lets go once it is past its stall angle. */
+  readonly separationLag: CitedValue
   /** Normal-force coefficient of a plate square to the flow, aspect ratio 1 to 5. */
   readonly plateNormalForce: CitedValue
   /** The two constants of the plate's normal force at other angles: C_N = C_N90 sin a / (A + B sin a). */
@@ -57,8 +59,12 @@ export const sailAero: SailAeroTable = {
     src: `Estimate: 18 degrees, fitted so that maximum lift falls at 13, 15 and 25 degrees for 10%, 12% and 18% camber against 13, 17 and 22 measured; ${milgramByEye}`,
   },
   attachmentLag: {
-    value: 1.5,
-    src: 'Leishman and Beddoes 1989, J. Am. Helicopter Soc. 34(3), 3-17: boundary-layer lag T_f of 3 semi-chords; the value the hull law uses (ADR 0014 reference model, ATTACH_LAG)',
+    value: 4,
+    src: 'Estimate: the lags of Leishman and Beddoes 1989, J. Am. Helicopter Soc. 34(3), 3-17, added up, because this law has one lag where theirs has three in a row: the circulatory lift (0.3 at 7.1 semi-chords and 0.7 at 1.9, mean 3.5), the leading-edge pressure T_p of 1.7 and the boundary layer T_f of 3.0 make 8.2 semi-chords, 4.1 chords. Constants as recalled for the NACA 0012 at Mach 0.3, not reread',
+  },
+  separationLag: {
+    value: 1,
+    src: 'Estimate: one chord of travel. A sharp leading edge separates at the edge with no boundary layer to delay it, and the stream carries the separated flow over the chord in about one chord of travel; Leishman and Beddoes 1989 quicken their lag in the same sense once the leading-edge vortex is shed. Chosen with attachmentLag so that the H-boat jib flogs only when eased far out on a broad reach (ADR 0015)',
   },
   plateNormalForce: {
     value: 1.2,

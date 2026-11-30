@@ -18,6 +18,7 @@ import {
 // the mean force and moment the rig put on it.
 
 const attachmentLag = sailAero.attachmentLag.value
+const separationLag = sailAero.separationLag.value
 const skinFriction = sailAero.skinFriction.value
 const camberFormDrag = sailAero.camberFormDrag.value
 const flagDrag = sailAero.flagDrag.value
@@ -913,6 +914,20 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       applyForce(rig.rungB[lower] ?? 0, bx2, by2, bz2)
       applyForce(rig.rungB[upper] ?? 0, bx2, by2, bz2)
 
+      // The air the belly pushes as the edges close or part pushes back on those edges, along the chord. The belly's
+      // motion is already in the flow above, where it changes the force square to the cloth; this is the other half
+      // of the same work, and without it a stay is free to whip fore and aft in the plane of its own sail.
+      const bellyRate = (2 / 3) * fill * (depthGrowth[i] ?? 0)
+      const plateSlope = (1 - held) * (plateNormalForce(max(facingSize, TINY)) / max(facingSize, TINY))
+      const resistance = airDensity * speed * area * (e * PI + 0.5 * plateSlope) * bellyRate * bellyRate
+      const closingSize = closing < 0 ? -closing : closing
+      const most = lightest > 0 ? (0.25 * closingSize) / (step * lightest) : resistance * closingSize
+      const along = (closing < 0 ? -1 : 1) * 0.5 * min(resistance * closingSize, most)
+      applyForce(rig.rungA[lower] ?? 0, -along * tx, -along * ty, -along * tz)
+      applyForce(rig.rungA[upper] ?? 0, -along * tx, -along * ty, -along * tz)
+      applyForce(rig.rungB[lower] ?? 0, along * tx, along * ty, along * tz)
+      applyForce(rig.rungB[upper] ?? 0, along * tx, along * ty, along * tz)
+
       // Cloth holds only the camber its entry can. Below the full depth's ideal angle the luff lifts and the belly
       // empties to the depth whose own ideal angle is the incidence the cloth meets, which goes as the root of the
       // incidence; with the wind on the other face it fills the other way. That one rule is luffing and backing.
@@ -921,9 +936,9 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const travel = (speed * step) / chord
       state[fillAt + i] = fill + (wanted - fill) * (1 - exp(-travel / FILL_TRAVEL))
       const steady = steadyAttachment(size - ideal)
-      // Letting go is twice as quick as taking hold again: once the edge has let go the shed vortex carries the
-      // separation back at about half the lag (Leishman and Beddoes 1989, the vortex-shedding change to T_f).
-      const lag = steady < attachment ? 0.5 * attachmentLag : attachmentLag
+      // Letting go is quick and taking hold again is slow. With the two times alike the attachment answers at the
+      // pace a leech swings, and a sail that is only sheeted too hard on a reach pumps itself into flogging.
+      const lag = steady < attachment ? separationLag : attachmentLag
       state[attachmentAt + i] = attachment + (steady - attachment) * (1 - exp(-travel / lag))
     }
   }

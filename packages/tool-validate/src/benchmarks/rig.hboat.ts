@@ -1,7 +1,8 @@
 // The H-boat's main and jib on a hull held still or moved by hand (ADR 0015): the loads close-hauled, the trim chains
 // of the class wiki in direction and order of size, and the coupling to a moving hull. The bands are judgement by order
 // of magnitude (ADR 0010 status note), not a polar: the drive and side force of 26 m^2 of sail at lift coefficients
-// near 1.2, and the wiki's "backstay and traveller reduce heel". The run coupled to the hull model, heel against wind
+// near 1.2, the wiki's "backstay and traveller reduce heel" and "jib car aft opens the leech", and a jib on a reach that
+// is steady while it is sheeted and flogs when it is let fly. The run coupled to the hull model, heel against wind
 // strength, waits for sim-hull and the ship contract (#56).
 
 import { cos, PI, sin, sqrt } from '@luovi/core/math'
@@ -27,8 +28,30 @@ const from = (speed: number, degrees: number): Triple => [
 const sheetedIn = (leeSheet: 'jibSheetPort' | 'jibSheetStarboard'): RigBench => {
   const bench = startRig(hboatRig, 8, 0.75)
   setControl(bench, 'mainsheet', 0.93)
-  setControl(bench, leeSheet, 0.1)
+  setControl(bench, leeSheet, 0.2)
   return bench
+}
+
+/** The tension in a line after the last step, N. */
+const tension = (bench: RigBench, id: string): number =>
+  bench.stepper.lineTension[bench.stepper.rig.lineIds.indexOf(id)] ?? 0
+
+/** Close-hauled with the jib car at `car` (0 aft, 1 forward) and the jib sheet at `sheet` m. */
+const withJibCar = (wind: Triple, car: number, sheet: number): { heel: number; sheet: number } => {
+  const bench = sheetedIn('jibSheetPort')
+  setControl(bench, 'jibCarPort', car)
+  setControl(bench, 'jibSheetPort', sheet)
+  const load = run(bench, wind, SETTLE)
+  return { heel: load.moment[0], sheet: tension(bench, 'jibSheetPort') }
+}
+
+/** Force swing over mean force on a reach with the wind `degrees` off the bow, sheets in m. */
+const shakeOnReach = (degrees: number, mainsheet: number, jibSheet: number): number => {
+  const bench = startRig(hboatRig, 8, 0.75)
+  setControl(bench, 'mainsheet', mainsheet)
+  setControl(bench, 'jibSheetPort', jibSheet)
+  const load = run(bench, from(WIND, degrees), 2 * SETTLE)
+  return load.spread / sqrt(load.force[0] * load.force[0] + load.force[1] * load.force[1])
 }
 
 const gates: readonly Gate[] = [
@@ -40,6 +63,14 @@ const gates: readonly Gate[] = [
   { id: 'heel-moment-backstay-on', unit: '1', kind: 'band', min: 0.6, max: 0.95 },
   // Class wiki: the traveller to leeward reduces heel and weather helm.
   { id: 'heel-moment-traveller-down', unit: '1', kind: 'band', min: 0.6, max: 0.9 },
+  // Class wiki: the car aft tightens the foot and opens the leech, which takes heel off. Judged at the same pull on
+  // the sheet, because at the same sheet length the car aft only sheets the sail in.
+  { id: 'heel-moment-jib-car-aft', unit: '1', kind: 'band', min: 0.9, max: 0.995 },
+  { id: 'jib-sheet-pull-car-aft', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
+  // A jib sheeted too hard on a beam reach is stalled and steady.
+  { id: 'shake-oversheeted-reach', unit: '1', kind: 'band', min: 0, max: 0.4 },
+  // A jib let fly on a broad reach flogs.
+  { id: 'shake-jib-let-fly', unit: '1', kind: 'band', min: 0.4, max: 3 },
   // Nothing in the model knows a tack: the mirrored trim in the mirrored wind gives the mirrored load.
   { id: 'other-tack', unit: '1', kind: 'band', min: 0, max: 1e-6 },
   // Head to wind the sails lift and shake and only drag is left.
@@ -60,6 +91,9 @@ const measure = (): Measurement => {
   setControl(starboard, 'backstay', 10.49)
   setControl(starboard, 'traveller', 1)
   const eased = run(starboard, wind, SETTLE)
+
+  const carForward = withJibCar(wind, 1, 0.17)
+  const carAft = withJibCar(wind, 0, 0.27)
 
   const port = sheetedIn('jibSheetStarboard')
   const mirrored = run(port, from(WIND, -CLOSE_HAULED), SETTLE)
@@ -86,6 +120,10 @@ const measure = (): Measurement => {
       unsteadiness: base.spread / size,
       'heel-moment-backstay-on': flattened.moment[0] / base.moment[0],
       'heel-moment-traveller-down': eased.moment[0] / base.moment[0],
+      'heel-moment-jib-car-aft': carAft.heel / carForward.heel,
+      'jib-sheet-pull-car-aft': carAft.sheet / carForward.sheet,
+      'shake-oversheeted-reach': shakeOnReach(90, 2.3, 0.5),
+      'shake-jib-let-fly': shakeOnReach(130, 3.3, 1.2),
       'other-tack': (Math.abs(mirrored.force[0] - base.force[0]) + Math.abs(mirrored.force[1] + base.force[1])) / size,
       'drive-head-to-wind': luffing.force[0],
       'moving-hull': underWay.force[1] / standing.force[1],

@@ -16,7 +16,7 @@ const gates: readonly Gate[] = [{ id: 'state-hash', unit: '1', kind: 'exact' }]
 const measure = (): Measurement => {
   const bench = startRig(hboatRig, 6, 0.75)
   setControl(bench, 'mainsheet', 0.93)
-  setControl(bench, 'jibSheetPort', 0.1)
+  setControl(bench, 'jibSheetPort', 0.2)
   let drive = 0
   for (const degrees of [35, 15, -10, -40]) {
     bench.motion.angularVelocity[0] = degrees > 0 ? 0.05 : -0.05

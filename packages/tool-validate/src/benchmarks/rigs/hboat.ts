@@ -146,8 +146,9 @@ export const hboatRig: RigDefinitionInput = {
       corners: { a0: 'jibTack', b0: 'jibClew', a1: 'jibHead', b1: 'jibHead' },
       // The luff is the forestay: a little shorter than the span it hangs in, which is the stay's pretension.
       edgeA: { attach: 'free', length: 7.57, stiffness: wire4mm, linearMass: 0.1 },
-      // Head to the lead on the side deck, where the clew sits when the sheet is hard in.
-      edgeB: { attach: 'free', length: 7.23, stiffness: leechTape, linearMass: 0.03 },
+      // The class leech. It ends a hand's breadth above and inboard of the lead on the side deck, so the short sheet
+      // from clew to lead pulls down on the leech or aft on the foot as the car goes forward or aft.
+      edgeB: { attach: 'free', length: 7.13, stiffness: leechTape, linearMass: 0.03 },
       girths: [
         { at: 0, length: cut(2.86, 0.09) },
         { at: 1, length: 0 },
