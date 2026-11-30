@@ -140,6 +140,18 @@ _Avoid_: Mode, influence vector, unit response
 The authoritative sail mesh the simulation integrates, a handful of nodes per sail, whose corners are rig nodes. Everything a sail does to the ship comes from it.
 _Avoid_: Sail mesh, cloth sim, physics cloth
 
+**Strip**:
+One piece of a sail's cloth from edge to edge between two heights, the unit the sail flow and the section law work on. A sail is a stack of strips from foot to head (ADR 0015).
+_Avoid_: Panel, element, triangle
+
+**Attachment number**:
+A strip's state from 1, flow attached, to 0, let go, lagging behind the value its incidence asks for. It fades the strip's lift into the plate law.
+_Avoid_: Stall flag, separation factor
+
+**Fill**:
+A strip's state from -1 to 1: the share of its cut camber the cloth holds, negative with the wind on the other face. Zero is cloth that lifts and shakes.
+_Avoid_: Luff state, inflation, backed flag
+
 **Fine cloth**:
 The visual sail surface the renderer upsamples from the coarse cloth. It touches nothing in the simulation.
 _Avoid_: Render cloth, detail cloth, high-res sail
