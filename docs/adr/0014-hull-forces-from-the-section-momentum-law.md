@@ -16,7 +16,7 @@ The owner judges "good enough" by feel and by order of magnitude together, not b
 
 ## Time step
 
-The reference model steps at 240 steps a second (1/240 s). It is stable there and at 1/120 s on waves, but at 1/120 s the sailing speed drifts by about a knot for a reason not yet traced. How the 240 Hz step relates to the 60 Hz fixed tick of ADR 0013 is under review; determinism for replays stays a requirement.
+The reference model steps at 240 steps a second (1/240 s). The port in `sim-hull` steps at the 60 Hz tick of ADR 0013 and does not need a finer step: a steady tow gives the same side force and drag to 0.2% from 1/60 s to 1/960 s and the same wash on the rudder and yaw moment to 1.5% (the side force to 1.3% with the helm over), and a scripted minute of driving, turning and sternway in a sea ends 2% apart in speed and 0.5% in heading between 1/60 s and 1/240 s (amendment of 2026-12-01). The speed drift at 1/120 s recorded here at first was not found again, in the port or in the reference model, which holds 5.93 to 5.94 knots from 1/960 s to 1/60 s, flat and in a sea. Whether anything substeps inside the tick is now a question for sail physics, not the hull; determinism for replays stays a requirement.
 
 ## Considered options
 
@@ -26,7 +26,7 @@ The reference model steps at 240 steps a second (1/240 s). It is stable there an
 
 ## Consequences
 
-- `sim-hull` becomes the section law. The port of the reference model into `packages/sim-hull` in TypeScript, with its smoke checks as regression tests, is the only way that code reaches main; it starts from the archive branch and comes before any sail work.
+- `sim-hull` becomes the section law. The port of the reference model into `packages/sim-hull` in TypeScript, with its smoke checks as regression tests, is the only way that code reaches main; it starts from the archive branch and comes before any sail work. The port is on the branch `sim-hull-section-law`, with benchmarks that hold tank and published numbers in place of the smoke checks (amendment of 2026-12-01).
 - The ship definition carries the section stacks of hull, keel and rudder from the real lines, mass items and the precomputed wave-drag table; no regression family block, no lattice settings, no stall angles. The precompute per hull takes about a second per speed on one core, inside the owner's limit of hours at most per hull.
 - The ship state carries per-section water state (attachment, shed wake, the four wave-making memory numbers) instead of the Wagner and Küssner lag pairs of ADR 0003.
 - The ship data contract and the H-boat transfer into the 3D sim wait until sail physics is settled, because the sail model will shape the contract. ADR 0004, 0009 and 0003's layouts are not rewritten before then.
@@ -35,12 +35,42 @@ The reference model steps at 240 steps a second (1/240 s). It is stable there an
 
 ## Open
 
-Each has a GitHub issue under the wayfinder map.
+Each has a GitHub issue under the wayfinder map. The list is as the port and its proof against 18 papers left it on 2026-12-01.
 
 - Wave drag by the slice method: the remaining error follows weight for length, the waterline rule was chosen after seeing three hulls, steep waves, wetted overhangs, sinkage and trim are not modelled, and only one ship form was tested.
-- Keel wash on the rudder: the law removes 95% of the rudder's share of steady side load on the H-boat, where tank tests give 20 to 60%. The lead is the free surface above the keel's wake; keel and hull are probably about 10% strong, hidden by the idle rudder.
-- Heeled side force: median 9% high at 10 and 20 degrees of heel, and five very wide hulls 50 to 160% high at 20 degrees.
-- Wave-making memory: damping at rest 25 to 27% against 36 to 39% classical, and a disagreement with the simple reference at 5 knots for waves 1 to 1.5 boat lengths long; needs measured seakeeping data and a per-section b(ω) from a 2D boundary-element solve.
+- Keel wash on the rudder: at first recorded as the law removing 95% of the rudder's share of steady side load where "tank tests give 20 to 60%". That figure is the share the rudder keeps. The tank removes 0.85, 0.62 and 0.49 of the rudder's leeway at 3, 6 and 9 degrees behind a keel of aspect ratio 0.70, the one like the H-boat's, 0.67, 0.50 and 0.42 behind a keel of 1.62 and 0.47, 0.33 and 0.26 behind a high one (Keuning, Vermeulen and de Ridder 2006 as Boonstra 2019 redraws it; de Baar 2010 for the keels). The port removes 0.73, 0.63 and 0.55 on the H-boat: within 0.07 of the low keel's at 6 and 9 degrees and 0.11 to 0.12 under it at 3, a third of a degree of helm.
+- Hull and keel about 10% strong: confirmed once the rudder took its share, and traced to the rudder. The three hold-out hulls run 7, 7 and 15% high, the wide shallow Sysser 33 the most (21% at 3 degrees of leeway), which is a third of a degree less leeway at a sailing leeway and 0.65 in the worst run. It is not the canoe body: with the canoe body shedding nothing at all the worst run stays at 21%. On Sysser 33 the rudder carries 15 to 19% of the side force, because the wash at 3 degrees is 0.12 under the tank's (the item above).
+- Heeled side force: median 9% high at 10 and 20 degrees of heel on the Delft hulls, and five very wide hulls 50 to 160% high at 20 degrees. Heeled to leeward the H-boat keeps 0.98, 0.89 and 0.71 of her upright side force at 10, 20 and 30 degrees where Keuning and Sonnenberg's regression gives 0.92, 0.78 and 0.57: pressed to 30 degrees she makes about 1.2 degrees less leeway than she should. The lead is the keel's root nearing a surface that the law holds rigid.
+- Drag due to side force: the law's effective draft is 1.38 of the draft upright. Keuning and Sonnenberg's regression gives 1.13, 1.05 and 0.97 at Froude 0.25, 0.35 and 0.45, which is 1.33 carried back to zero speed: the law is the tank's low-speed limit and lacks the part that grows with speed, the waves the side force makes. At Froude 0.35 that leaves the drag due to side force about 40% low, 0.1 to 0.15 knots upwind.
+- Wave-making memory: damping at rest 25 to 27% against 36 to 39% classical, and a disagreement with the simple reference at 5 knots for waves 1 to 1.5 boat lengths long; needs measured seakeeping data and a per-section b(ω) from a 2D boundary-element solve. Roll damping is about half of Masuyama's measured boat at rest and at speed; the law has no wave damping of sway and roll.
 - A bow-down trim feeds a little energy into pitching (about 2.5% negative damping), a property of the ideal law, left in.
-- The speed drift at 1/120 s; the free tiller swinging hard over when let go; the stand-in sails being too powerful; the Folkboat's data being estimates; the Suomen Joutsen and a J-class not yet run through the model.
+- Not modelled, each found by the paper review: the slowed water behind a full stern, the hull force a rudder induces ahead of itself, diffraction, the largest lift's growth with Reynolds number, a blade's stall astern, a hull past 90 degrees of heel. The free tiller is not in the port: the blade follows the helm at a tiller rate and the hinge moment is read out.
+- The stand-in sails being too powerful; the Folkboat's data being estimates; the Suomen Joutsen and a J-class not yet run through the model; the tack not yet compared with Masuyama's measured tacks, which needs the sail model.
 - Sail and rig physics is the next session's subject; nothing about it is accepted here.
+
+## Amendment, 2026-12-01
+
+The port of the law into `packages/sim-hull`, on the branch `sim-hull-section-law`, and its proof against 18 papers on side force, keel and rudder interaction, manoeuvring and seakeeping. The review found nothing that calls for another approach. The Time step and Open sections above were rewritten from it with the owner's permission; the decision and its evidence stand as written.
+
+What the port is:
+
+- A boat is stations, blades and mass (`HullLines`, temporary until the ship definition contract). Each station's sections are tabulated over heel and water level from the real outlines, with the added masses from a two-dimensional boundary-element solve. All six motions are always on, buoyancy and the righting moment come from the immersed sections, and the state is one buffer with no mode or flag in it. Sternway, drift, a start at rest and a seaway run through the same code path.
+
+What it changed against the reference, each inside the law and without a new fitted constant:
+
+- A heeled hull was pushed ahead by still water (16 N at 20 degrees, 33 N at 30); the camber force's direction is repaired and the push is gone.
+- A slice's wake stays where it was shed while the hull drifts off it, so the wash on the rudder falls as leeway grows, and the wake is as large as the largest section the slice has passed, not the section it was under at the step it first let go, so the wash no longer depends on the step.
+- A slice's force acts where its loading is relaxed to, the end of the step, so the yaw moment no longer depends on the step either.
+- The blade follows the helm at a tiller rate (`hullLaw.tillerRate`), so a jump in the helm no longer pushes the water by an amount that depends on the step.
+- The water carried sideways is a property of the station, not of the slices' history, so it is there at rest.
+- The lags count all the water passed, not only the water passed lengthwise, and a section hands back reversibly what it took for its own change of sideways speed, so a sideways tow through zero speed is continuous.
+- A section's sharpness counts its lowest point whatever its flanks, so a knife-edged keel or sternpost built into the hull's own sections reads as sharp.
+- A round canoe body no longer sheds its sideways momentum as a keel does. What a section lets go where it narrows or rises is split between blade and canoe body by how much each part's entrained area fell: the blade's part is shed in full, the canoe body's as far as its cross-flow has separated (or its own sharpness, if more), and the rest is handed back to the hull. A closed round body in potential flow has no net side force (Letcher 1966), and a bare hull's side force grows by 6.0 from 3 to 9 degrees of leeway in Geldermans' tank where a linear force grows by 3.0; the port read 3.9 and now reads 4.9, and a hull sailed with no keel no longer makes half the leeway it should at small loads. The ship form's derivatives moved from 3 to 9% off the measured ones to 1 to 3%.
+
+Tried, measured and dropped:
+
+- Carrying the wave-making memory along with the water: it fed pitching.
+- Shedding by an implicit solve: steady tows moved 1% and the step dependence grew.
+- Handing back part of whatever a slice lets go, whether or not its section shrank: it made the sailing speed depend on the step, because where nothing shrinks the entrained water's own solve already carries that momentum, and across a keel's after edge it handed back part of the keel's own momentum, which took the wash at 3 degrees on Sysser 20 to 0.62 against the tank's 0.85. The split by part in the list above replaced it.
+
+Benchmarks (`hull.*` in `tool-validate`): section added masses against the plate and the circle, the H-boat's righting arms against her class data, side force on three Delft hold-out hulls, heel, keel wash on the rudder, free fins against Whicker and Fehlner, a ship form's manoeuvring derivatives against Yasukawa and Yoshimura, turning ahead and astern, heave and pitch decay, a head sea, and step and engine independence. A gate holds a research number with a stated tolerance. By the owner's rule of 2026-12-01, which settles for the hull the question ADR 0010's status note left under review, a miss whose effect on handling is minimal has its band widened with the effect stated in its comment, and a miss a player could notice is hunted. Two bands are widened so: the Delft runs' top from 1.20 to 1.25, for one run at 1.21, and the side force at 30 degrees of heel from 0.685 to 0.75. The ship form the derivatives are measured on follows the stern of Yasukawa and Yoshimura's body plan (their fig. 4): the keel on the base line to the stern frame, wineglass sections aft.

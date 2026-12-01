@@ -25,3 +25,7 @@ Decided by the Scenario contract and benchmark runner v1 ticket ([#11](https://g
 ## Status note, 2026-11-17
 
 The owner decided in the unified physics session that "good enough" is judged together by feel and by order of magnitude, not by a hard 5% gate against the ORC polar: his impressions give direction and ordering, a remembered number of his is a rough band, tank measurements win over remembered figures, and a mismatch is raised only when it is about a factor of two or of the wrong kind (`docs/adr/0014`). How the benchmark modules and their gates are restated under that rule is under review; it waits for the hull model's smoke checks in `sim-hull` and for sail physics, the next session's subject. The scenario contract itself is unchanged.
+
+## Status note, 2026-12-01
+
+For the hull benchmarks the owner settled how gates are restated: a gate holds a research number with a stated tolerance, a miss whose effect on handling is minimal has its band widened with the effect stated in its comment, and a miss a player could notice is hunted (`docs/adr/0014`, amendment of 2026-12-01). Sail benchmarks wait for sail physics.
