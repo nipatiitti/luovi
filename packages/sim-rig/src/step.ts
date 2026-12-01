@@ -45,6 +45,9 @@ const SPAR_PIECES = 4
 /** Below this a length or a speed is treated as nothing, m or m/s. */
 const TINY = 1e-9
 
+/** Sweeps of the edge pieces in one substep. */
+const RAIL_PASSES = 4
+
 export interface RigMotion {
   /** World position of the body origin at the start of the step, m. */
   readonly position: Float64Array
@@ -120,6 +123,8 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   const marked = new Uint8Array(pointCount)
   const touched = new Int32Array(pointCount)
   let touchedCount = 0
+
+  const railTaken = new Float64Array(rig.railA.length)
 
   // Strip geometry of the current substep.
   /** A at the lower rung, B at the lower rung, A at the upper, B at the upper: xyz each. */
@@ -1132,14 +1137,25 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       }
       placeHull(motion, (sub + 1) * h)
       for (let r = 0; r < rig.rungA.length; r += 1) projectRung(r, stepSquared)
-      for (let r = 0; r < rig.railA.length; r += 1) {
-        projectDistance(
-          rig.railA[r] ?? 0,
-          rig.railB[r] ?? 0,
-          rig.railLength[r] ?? 0,
-          (rig.railCompliance[r] ?? 0) / stepSquared,
-          true,
-        )
+      // An edge is a chain of stiff pieces, and one pass hands a pull on from one piece to the next only: a stay of
+      // many pieces would stand slacker than the same stay of few. So the edges are swept several times, up and then
+      // down, each piece keeping count of what it has already taken up (the multiplier of Macklin et al. 2016).
+      railTaken.fill(0)
+      const rails = rig.railA.length
+      for (let pass = 0; pass < RAIL_PASSES; pass += 1) {
+        for (let k = 0; k < rails; k += 1) {
+          const r = pass % 2 === 0 ? k : rails - 1 - k
+          const scaled = (rig.railCompliance[r] ?? 0) / stepSquared
+          railTaken[r] =
+            (railTaken[r] ?? 0) +
+            projectDistance(
+              rig.railA[r] ?? 0,
+              rig.railB[r] ?? 0,
+              (rig.railLength[r] ?? 0) - scaled * (railTaken[r] ?? 0),
+              scaled,
+              true,
+            )
+        }
       }
       for (let l = 0; l < lines; l += 1) projectLine(l, controls, stepSquared)
       for (let r = 0; r < rig.pinA.length; r += 1) {
