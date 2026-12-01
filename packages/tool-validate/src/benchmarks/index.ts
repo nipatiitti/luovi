@@ -3,7 +3,30 @@
 import type { Benchmark } from '../harness/types.ts'
 import { benchmark as goldenVectors } from './engine.golden-vectors.ts'
 import { benchmark as hashEnvironment } from './engine.hash-environment.ts'
+import { benchmark as hullEngine } from './hull.engine.ts'
+import { benchmark as hullEquilibrium } from './hull.equilibrium.ts'
+import { benchmark as hullHeel } from './hull.heel.ts'
+import { benchmark as hullMotion } from './hull.motion.ts'
+import { benchmark as hullRudder } from './hull.rudder.ts'
+import { benchmark as hullSeaway } from './hull.seaway.ts'
+import { benchmark as hullSections } from './hull.sections.ts'
+import { benchmark as hullShip } from './hull.ship.ts'
+import { benchmark as hullSideForce } from './hull.side-force.ts'
 import { benchmark as bandHs } from './ocean.band-hs.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
 
-export const benchmarks: readonly Benchmark[] = [goldenVectors, hashEnvironment, bandHs, tailVariance]
+export const benchmarks: readonly Benchmark[] = [
+  goldenVectors,
+  hashEnvironment,
+  bandHs,
+  tailVariance,
+  hullSections,
+  hullEquilibrium,
+  hullSideForce,
+  hullHeel,
+  hullRudder,
+  hullShip,
+  hullMotion,
+  hullSeaway,
+  hullEngine,
+]

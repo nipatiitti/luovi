@@ -20,6 +20,35 @@ export {
   windProfile,
 } from '@luovi/sim-ocean'
 
+// The hull model (ADR 0014): the benchmarks prepare boats and run them captive or free through these.
+export {
+  BODY,
+  BODY_LENGTH,
+  type Blade,
+  type CaptiveMotion,
+  createHull,
+  createHullState,
+  type HullControls,
+  type HullLines,
+  type HullModel,
+  type HullStart,
+  type HullStation,
+  type HullStepInput,
+  type PreparedHull,
+  type PrepareOptions,
+  prepareSections,
+  READOUT,
+  READOUT_LENGTH,
+  SECTION,
+  SECTION_STRIDE,
+  type SectionPoint,
+  type SectionTables,
+  stepHull,
+  towHull,
+  type WaveDragCurve,
+  type Wrench,
+} from '@luovi/sim-hull'
+
 export type {
   EffectiveScenario,
   EnvironmentQuery,
