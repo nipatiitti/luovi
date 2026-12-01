@@ -49,6 +49,20 @@ export {
   type Wrench,
 } from '@luovi/sim-hull'
 
+// The rig model (ADR 0015). The world does not step a rig yet: that waits for the ship data contract (#56) and the hull
+// port. Until then the rig benchmarks build and step rigs through these.
+export { parseRig, type RigDefinitionInput } from '@luovi/core'
+export {
+  buildRig,
+  createRigStepper,
+  type Rig,
+  type RigLoads,
+  type RigMotion,
+  type RigOptions,
+  type RigStepper,
+  type WindSampler,
+} from '@luovi/sim-rig'
+
 export type {
   EffectiveScenario,
   EnvironmentQuery,
