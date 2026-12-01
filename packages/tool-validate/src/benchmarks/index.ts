@@ -4,6 +4,7 @@ import type { Benchmark } from '../harness/types.ts'
 import { benchmark as goldenVectors } from './engine.golden-vectors.ts'
 import { benchmark as hashEnvironment } from './engine.hash-environment.ts'
 import { benchmark as bandHs } from './ocean.band-hs.ts'
+import { benchmark as spectrumLevels } from './ocean.spectrum-levels.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
 import { benchmark as rigBrig } from './rig.brig.ts'
 import { benchmark as rigDeterminism } from './rig.determinism.ts'
@@ -18,6 +19,7 @@ export const benchmarks: readonly Benchmark[] = [
   hashEnvironment,
   bandHs,
   tailVariance,
+  spectrumLevels,
   rigSection,
   rigHboat,
   rigGenoa,

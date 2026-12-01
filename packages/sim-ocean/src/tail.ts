@@ -22,8 +22,8 @@ export interface CascadeRule {
 
 /**
  * The spec's defaults (#26 "render-ocean", from the #23 render-ocean decision): three 256^2 cascades, cascade 0's tile six
- * cut wavelengths, ratio 10, the last tile floored at 1.28 m (1 cm Nyquist wavelength, where gravity-only dispersion
- * ends), a fourth cascade only when three cannot reach the floor. Design choices of that decision, not measured values.
+ * cut wavelengths, ratio 10, the last tile floored at 1.28 m (1 cm Nyquist wavelength; surface tension already
+ * governs waves that short, so the renderer evolves the tail by the gravity-capillary relation), a fourth cascade only when three cannot reach the floor. Design choices of that decision, not measured values.
  */
 export const DEFAULT_CASCADE_RULE: CascadeRule = {
   periodsPerTile: 6,

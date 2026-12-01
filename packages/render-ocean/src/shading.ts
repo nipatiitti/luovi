@@ -7,7 +7,7 @@ import { type SeaDescription, windProfile } from '@luovi/sim-world'
 
 /**
  * The optical and foam constants the shading reads. Renderers cannot import `data`, so the tool passes its tables here:
- * `coxMunk`, `balticOptics`, `foamReflectance`, `foamDecayTime` and `whitecaps`.
+ * `coxMunk`, `balticOptics`, `foamReflectance`, `foamDecayTime`, `whitecaps` and `balticWater`'s surface tension and density.
  */
 export interface OceanOptics {
   readonly coxMunk: CoxMunkTable
@@ -22,6 +22,10 @@ export interface OceanOptics {
   readonly foamDecayTime: CitedValue
   /** The whitecap model's constants (whitecaps.ts). */
   readonly whitecaps: WhitecapTable
+  /** N/m, the water's surface tension against air; with the density it sets how fast the tail's ripples travel. */
+  readonly surfaceTension: CitedValue
+  /** kg/m^3. */
+  readonly waterDensity: CitedValue
 }
 
 export type Covariance = readonly [number, number, number]

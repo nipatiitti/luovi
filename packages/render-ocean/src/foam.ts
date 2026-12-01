@@ -12,8 +12,9 @@ import { CREST_BANDS, whitecapWgsl } from './whitecaps.ts'
 // evaluated at, and the surface looks foam up at the undisplaced position of each pixel. Foam therefore rides the
 // displacement map: a texel's foam moves exactly as the water particle it was injected on, which is advection by the
 // surface's horizontal velocity integrated without error, with no velocity field, no resampling and so no numerical
-// diffusion. What it leaves out is the second-order Stokes drift, about 0.1 m/s in the storm sea, so a few tenths of a
-// metre over a foam lifetime.
+// diffusion. What it leaves out is the second-order Stokes drift: 0.16 m/s from the storm sea's band alone and
+// more with the tail's waves, 0.03 to 0.06 m/s from the band on the other reference seas, so up to a metre over a foam
+// lifetime in the storm and a decimetre or two on a sailing day.
 //
 // The surface draws the rollers themselves per pixel, sharp at any distance; the buffer only has to hold what they
 // leave, which is smooth, and which the surface's lace breaks into detail.

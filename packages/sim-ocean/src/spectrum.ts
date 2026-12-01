@@ -1,7 +1,7 @@
 import type { SeaDescription } from '@luovi/core'
-import { atanh, cosh, exp, max, min, pow, powInt, PI, remainder, sqrt, tanh, TWO_PI } from '@luovi/core/math'
+import { atanh, cosh, exp, max, pow, powInt, PI, remainder, sqrt, tanh, TWO_PI } from '@luovi/core/math'
 import { donelanBanner, equilibriumRange, jonswap, tma } from '@luovi/data'
-import { dispersionFrequency, groupVelocity } from './dispersion.ts'
+import { dispersionFrequency, dispersionWavenumber, groupVelocity } from './dispersion.ts'
 
 // The spectrum under the convention stated on SeaDescription in core: F(k, theta) = S(omega) Phi(omega, d)
 // D(omega, theta) (d omega / d k) / k. The build integrates and inverts these same functions, so the band and every
@@ -32,6 +32,8 @@ const rangeCoefficient = equilibriumRange.coefficient.value
 const rangeExponent = equilibriumRange.exponent.value
 const rangeLower = equilibriumRange.lowerLimit.value
 const rangeUpper = equilibriumRange.upperLimit.value
+// Banner states the level with k in cycles per metre; a density per (rad/m)^2 at k in rad/m is (2 pi)^2 times it.
+const shortWaveLevel = equilibriumRange.shortWaveLevel.value * TWO_PI * TWO_PI
 
 /** The TMA depth factor Phi(omega, d) in its piecewise form (data's tma table). */
 const depthFactor = (omega: number, depth: number, gravity: number): number => {
@@ -46,8 +48,7 @@ const depthFactor = (omega: number, depth: number, gravity: number): number => {
 
 /**
  * The measured equilibrium range above the peak (data's equilibriumRange table), m^2 s, before the depth factor: zero
- * below the law's first frequency. Beyond its last frequency the level it reached falls as omega^-5, JONSWAP's own
- * saturation slope, since the law is not measured there.
+ * below the law's first frequency. The caller ends it at the law's last.
  */
 const equilibriumDensity = (model: SpectrumSource, omega: number): number => {
   const { peakFrequency, windSpeed } = model.spectrum
@@ -56,26 +57,36 @@ const equilibriumDensity = (model: SpectrumSource, omega: number): number => {
   // U / c_p with the generating wind, which blows along the mean direction, and the finite-depth peak phase speed.
   const forcing = (windSpeed * model.peakWavenumber) / peakFrequency
   const g = model.gravity
-  const held = min(ratio, rangeUpper)
-  const level =
-    (rangeCoefficient *
-      pow(forcing, rangeExponent) *
-      g *
-      g *
-      powInt(held * peakFrequency, -4) *
-      exp(-powInt(held, -4))) /
+  return (
+    (rangeCoefficient * pow(forcing, rangeExponent) * g * g * powInt(omega, -4) * exp(-powInt(ratio, -4))) /
     peakFrequency
-  return level * powInt(held / ratio, 5)
+  )
 }
 
 /**
- * S(omega) Phi(omega, d), m^2 s; m0 = its integral over omega. JONSWAP at the peak, and above it whichever of JONSWAP
- * and the measured equilibrium range is higher: JONSWAP's omega^-5 falls below the measured omega^-4 rear face from
- * about 1.5 omega_p in a growing sea, which leaves the metre-scale waves too little energy.
+ * The short waves beyond the equilibrium range's last frequency, m^2 s, depth factor included. Banner measured them in
+ * wavenumber: along the dominant direction k^4 F is one level at every k, so the omnidirectional density is that level
+ * over k^3 times the angular integral of the spreading at k, 2 tanh(beta pi) / beta, and the frequency density divides
+ * by the group velocity. A saturation stated in wavenumber holds at any depth, which is what the depth factor expresses
+ * for the frequency forms, so none is applied on top.
  */
-export const frequencyDensity = (model: SpectrumSource, omega: number): number => {
+const shortWaveDensity = (model: SpectrumSource, omega: number, k: number): number => {
+  const beta = spreadingWidth(model, omega, k)
+  const omnidirectional = (shortWaveLevel * powInt(k, -3) * 2 * tanh(beta * PI)) / beta
+  return omnidirectional / groupVelocity(k, model.depth, model.gravity)
+}
+
+/**
+ * S(omega) Phi(omega, d) at the frequency omega of wavenumber k, m^2 s; m0 = its integral over omega. JONSWAP at the
+ * peak, and above it whichever of JONSWAP and the measured equilibrium range is higher: JONSWAP's omega^-5 falls below
+ * the measured omega^-4 rear face from about 1.5 omega_p in a growing sea, which leaves the metre-scale waves too little
+ * energy. Beyond the range's last frequency the rear face is not measured and would overtake every measured short-wave
+ * level, so the short waves take the level measured on them.
+ */
+const densityAt = (model: SpectrumSource, omega: number, k: number): number => {
   if (omega <= 0) return 0
   const { alpha, peakFrequency, gamma } = model.spectrum
+  if (omega > rangeUpper * peakFrequency) return shortWaveDensity(model, omega, k)
   // Testing the exponential first keeps omega^-5 from overflowing at tiny omega, where the product is zero anyway.
   const shape = exp(-PEAK_SHAPE * powInt(peakFrequency / omega, 4))
   if (shape === 0) return 0
@@ -86,6 +97,10 @@ export const frequencyDensity = (model: SpectrumSource, omega: number): number =
   const peaked = alpha * g * g * powInt(omega, -5) * shape * enhancement
   return max(peaked, equilibriumDensity(model, omega)) * depthFactor(omega, model.depth, g)
 }
+
+/** S(omega) Phi(omega, d), m^2 s, for a caller that holds the frequency alone. */
+export const frequencyDensity = (model: SpectrumSource, omega: number): number =>
+  omega <= 0 ? 0 : densityAt(model, omega, dispersionWavenumber(omega, model.depth, model.gravity))
 
 /**
  * The Donelan-Banner width beta at frequency omega and wavenumber k. Banner's branch reads k / k_p, Donelan's
@@ -126,7 +141,7 @@ export interface WaveSpectrum {
 export const waveSpectrum = (sea: SpectrumSource): WaveSpectrum => {
   const { depth, gravity } = sea
   // One expression behind both methods, so the directional density can never drift from the omnidirectional one.
-  const density = (k: number, omega: number): number => frequencyDensity(sea, omega) * groupVelocity(k, depth, gravity)
+  const density = (k: number, omega: number): number => densityAt(sea, omega, k) * groupVelocity(k, depth, gravity)
   return {
     omnidirectional: (k) => (k <= 0 ? 0 : density(k, dispersionFrequency(k, depth, gravity))),
     directional: (k, theta) => {

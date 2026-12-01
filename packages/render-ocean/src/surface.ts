@@ -824,7 +824,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
       { binding: 11, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
     ],
   })
-  const tail = createOceanTail(device)
+  const tail = createOceanTail(device, optics.surfaceTension.value / optics.waterDensity.value)
   // The tail tiles repeat. Some anisotropy keeps their slopes from blurring at grazing angles; on an M1 Pro at 1440p four
   // taps cost the surface about 0.3 ms over trilinear and sixteen about 1 ms, and the slope variance the filter averages
   // away is what the per-cascade moments return as roughness (#36).

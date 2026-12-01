@@ -13,6 +13,8 @@ export interface WaterTable {
   readonly density: CitedValue
   /** m^2/s at the reference state. */
   readonly kinematicViscosity: CitedValue
+  /** N/m against air at the reference state. */
+  readonly surfaceTension: CitedValue
 }
 
 export const balticWater: WaterTable = {
@@ -31,5 +33,9 @@ export const balticWater: WaterTable = {
   kinematicViscosity: {
     value: 1.0119e-6,
     src: 'Sharqawy, Lienhard and Zubair 2010, Desalination and Water Treatment 16, 354-380, seawater viscosity correlation mu_sw = mu_w (1 + A S + B S^2), 1.0154e-3 Pa s at S 7 g/kg, 20 C, divided by the EOS-80 density above',
+  },
+  surfaceTension: {
+    value: 0.0727,
+    src: 'Estimate: the IAPWS 1994 release on the surface tension of ordinary water substance gives 72.7 mN/m at 20 C; the value is quoted from memory of that table, and the salinity correction at S 7 (Nayar, Panchanathan, McKinley and Lienhard 2014, J. Phys. Chem. Ref. Data 43, 043103) is under 0.3%, below what the ripples show',
   },
 }

@@ -3,6 +3,10 @@
 // read): Lake Ontario wave staffs at fetches of 1.1 to 300 km. The manuscript notes that Kahma 1981's accelerometer buoy
 // spectra from the Gulf of Bothnia have the same omega^-4 rear face and a level "not inconsistent" with this one over
 // the range of his data; Kahma's paper itself was not reached.
+//
+// Beyond that range the level is Banner 1990's, measured in wavenumber on short waves. Where the two meet Donelan's
+// level is about twice Banner's, a difference Banner puts within the scatter of the observations, so the spectrum steps
+// down there; each law is used inside its own measured range.
 import type { CitedValue } from '@luovi/core'
 
 /**
@@ -14,6 +18,11 @@ export interface EquilibriumRangeTable {
   readonly exponent: CitedValue
   readonly lowerLimit: CitedValue
   readonly upperLimit: CitedValue
+  /**
+   * Beyond upperLimit: k^4 F(k, theta) along the dominant direction, with k in cycles per metre as published; in rad/m
+   * the level is (2 pi)^2 times this.
+   */
+  readonly shortWaveLevel: CitedValue
 }
 
 const donelan =
@@ -29,5 +38,9 @@ export const equilibriumRange: EquilibriumRangeTable = {
   upperLimit: {
     value: 3.5,
     src: `${donelan}, conclusions): the rear face is well described by omega^-4 omega_p^-1 for 1.5 < omega / omega_p < 3.5`,
+  },
+  shortWaveLevel: {
+    value: 0.5e-4,
+    src: "Banner 1990, J. Phys. Oceanogr. 20, 966-984, eq. 2.12 (read from the scan, p. 971): Phi(k, theta_max) is about 0.5e-4 k^-4, k in cycles per metre, from the stereo photographs of Banner, Jones and Trinder 1989 at wavelengths of 0.2 to 1.6 m, with no dependence on the wind; applied here outside that range, down to the shortest wave drawn and up to the end of Donelan's range",
   },
 }
