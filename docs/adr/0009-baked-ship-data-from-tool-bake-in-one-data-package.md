@@ -22,5 +22,5 @@ Decided by the bake pipeline ticket ([#10](https://github.com/nipatiitti/luovi/i
 Decided with the ship definition contract, version 2, recorded in [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md).
 
 - The baked form is the hull block's stations (the half outline per station, bow first) and blades, not section stacks for one triangulation in `core`: `sim-hull` prepares its section tables from the stations, and `render-ship` triangulates the same stations and blades for the picture.
-- The bake computes each ship's wave drag table by the slice method (ADR 0014) from its stations at a level waterline, so no ship carries a curve hand-carried from elsewhere. It is still no cache: the table is contract content, as the stations are.
+- The bake computes each ship's wave drag table by the slice method (ADR 0014) from its stations at the design flotation, where its design load floats upright at rest (ADR 0016), so no ship carries a curve hand-carried from elsewhere. It is still no cache: the table is contract content, as the stations are.
 - The rig is authored in the contract's own vocabulary and baked as it is; tunings keep their Loos readings raw in the authored source, as this ADR already says.

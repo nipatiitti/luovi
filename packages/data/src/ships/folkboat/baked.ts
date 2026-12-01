@@ -343,13 +343,13 @@ export const ship = {
       "waveDragFactor": 0.9066068671301254,
     },
     "loft": {
-      "method": "Stations as authored (Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x aft from the waterline's bow end and z from the waterline) Every station coordinate rounded to the micrometre.",
+      "method": "Stations as authored (Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x forward from the waterline's bow end, negative aft of it, and z from the waterline) Every station coordinate rounded to the micrometre.",
       "parameters": {
         "roundedTo": 0.000001,
         "stations": 65,
       },
     },
-    "sourceHash": 2101481718,
+    "sourceHash": 322021768,
     "sources": [
       {
         "id": "GOB",
