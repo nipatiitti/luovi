@@ -235,10 +235,12 @@ const gates: readonly Gate[] = [
     max: certificate.trimDegrees + 0.15,
   },
   // Each the largest change from her start over the 30 s, bounded by what nobody aboard would see: a centimetre of
-  // drift, five hundredths of a degree of heel, a tenth of a degree of trim (7 mm at her ends) and 5 mm of sinkage. She
-  // starts at the hull law's rest of her rigid body and the rig's 15 kg settle her by their share, 2.2 mm and 0.02
-  // degrees bow down (logged as rest.settled*), with a swing as she takes them up and the boom and cloth drop onto their
-  // sheets from where the definition draws them.
+  // drift, five hundredths of a degree of heel and of trim (3.5 mm at her ends) and 5 mm of sinkage. She starts at the
+  // hull law's rest of her rigid body alone, since restAttitude takes no outside load, and the rig's 15 kg settle her by
+  // their share, 2.2 mm and 0.02 degrees bow down (logged as rest.settled*), with a swing as she takes them up and the
+  // boom and cloth drop onto their sheets from where the definition draws them. That settle is ADR 0010's "no settle
+  // transient" broken: it moves her trim 0.0502 degrees today, so the trim bound stands at a tenth of a degree until the
+  // rest attitude carries the rig's weight and returns to 0.05 then (ADR 0016, Limits, the open item).
   { id: 'drift', unit: 'm', kind: 'band', min: 0, max: 0.01 },
   { id: 'heel', unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: 'trimChange', unit: 'deg', kind: 'band', min: 0, max: 0.1 },
