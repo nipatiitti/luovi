@@ -3,12 +3,20 @@
 // browser engine that ran it agree. The same script at a whole tick and at a quarter of one must end alike, in speed,
 // heading and place, and the slices' fore-and-aft force must reach the same size at both steps: a force whose size
 // follows the step moves the boat by an amount that does too, which one end-state speed can miss.
+//
+// The script is sensitive by design: after the turn she backs down beam-on to the sea and drifts near zero speed, where
+// nothing steers her and the sea sets her heading, so a small difference at the end of the turn grows. On the sailing
+// load a heading 2 degrees apart at 26 s ends the minute 22 percent apart in speed; with a third more roll inertia (a
+// radius of gyration of 1.31 m, the fixture this ran on before the boat came from her mass items) it ends 1.4 percent
+// apart. A load can therefore hide a step dependence the law has, so the comparison runs on three: the sailing load,
+// the weighed boat (lighter, with less inertia in every axis) and the sailing load 20 percent lighter in roll.
 
-import { TICKS_PER_SECOND } from '@luovi/core'
+import { type MassProperties, resolveLoad, TICKS_PER_SECOND } from '@luovi/core'
 import { abs, hypot, max, sqrt } from '@luovi/core/math'
 import { hboatReference, ships } from '@luovi/data'
 import {
   BODY,
+  createHull,
   createHullState,
   hashState,
   type PreparedHull,
@@ -17,7 +25,7 @@ import {
   type Wrench,
 } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
-import { DEGREE, freeRun, helmRate, shipHull, startAt } from './hull-rigs.ts'
+import { DEGREE, freeRun, helmRate, startAt } from './hull-rigs.ts'
 import { REFERENCE_SEAS } from './reference-seas.ts'
 
 const SECONDS = 60
@@ -28,6 +36,9 @@ const SECONDS = 60
  * agreed to 0.04 percent and the same script in flat water ended 0.25 percent apart.
  */
 const END_SECONDS = 10
+
+/** The share of the sailing load's roll inertia the third load keeps. */
+const LIGHT_ROLL = 0.8
 
 /**
  * The minute: drive ahead, a turn under helm, the drive reversed into sternway, then ahead again with a steady heeling
@@ -107,26 +118,66 @@ const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => 
   }
 }
 
+interface Pair {
+  readonly whole: Run
+  readonly quarter: Run
+}
+
+const pair = (hull: PreparedHull, harness: Harness): Pair => ({
+  whole: script(hull, harness, 1),
+  quarter: script(hull, harness, 4),
+})
+
+interface Agreement {
+  readonly speed: number
+  readonly heading: number
+  readonly place: number
+}
+
+/** A pair's end speed, heading and place, whole tick against quarter tick. */
+const agreement = ({ whole, quarter }: Pair): Agreement => ({
+  speed: whole.endSpeed / quarter.endSpeed,
+  heading: (whole.state[BODY.yaw] ?? 0) / (quarter.state[BODY.yaw] ?? 0),
+  place: hypot(whole.east - quarter.east, whole.north - quarter.north) / quarter.sailed,
+})
+
 const speedOf = (state: Float64Array): number => {
   const u = state[BODY.u] ?? 0
   const v = state[BODY.v] ?? 0
   return sqrt(u * u + v * v)
 }
 
+/** The sailing load with its roll inertia scaled; the other moments and products as they are. */
+const lighterInRoll = (load: MassProperties): MassProperties => ({
+  ...load,
+  inertia: { ...load.inertia, xx: LIGHT_ROLL * load.inertia.xx },
+})
+
 const measure = (harness: Harness): Measurement => {
-  const hull = shipHull(ships.hboat, hboatReference.sailing.loadCondition)
+  const sailingLoad = resolveLoad(ships.hboat, hboatReference.sailing.loadCondition)
   const before = harness.timing
-  const whole = script(hull, harness, 1)
-  const quarter = script(hull, harness, 4)
+  const sailing = pair(createHull(ships.hboat.hull, sailingLoad), harness)
+  const weighed = pair(
+    createHull(ships.hboat.hull, resolveLoad(ships.hboat, hboatReference.weighed.loadCondition)),
+    harness,
+  )
+  const lightRoll = pair(createHull(ships.hboat.hull, lighterInRoll(sailingLoad)), harness)
   const after = harness.timing
-  const steps = SECONDS * TICKS_PER_SECOND * (1 + 4)
+  const steps = 3 * SECONDS * TICKS_PER_SECOND * (1 + 4)
+  const { whole, quarter } = sailing
+  const weighedAgreement = agreement(weighed)
+  const lightRollAgreement = agreement(lightRoll)
   return {
     values: {
       hash: hashState(whole.state),
-      speed: whole.endSpeed / quarter.endSpeed,
-      heading: (whole.state[BODY.yaw] ?? 0) / (quarter.state[BODY.yaw] ?? 0),
-      place: hypot(whole.east - quarter.east, whole.north - quarter.north) / quarter.sailed,
+      ...agreement(sailing),
       surgePeak: quarter.tickSurgePeak / whole.tickSurgePeak,
+      weighedSpeed: weighedAgreement.speed,
+      weighedHeading: weighedAgreement.heading,
+      weighedPlace: weighedAgreement.place,
+      lightRollSpeed: lightRollAgreement.speed,
+      lightRollHeading: lightRollAgreement.heading,
+      lightRollPlace: lightRollAgreement.place,
     },
     logs: {
       quarterTickHash: hashState(quarter.state),
@@ -143,6 +194,10 @@ const measure = (harness: Harness): Measurement => {
       tickSurgePeakQuarterTick: quarter.tickSurgePeak,
       stepSurgePeak: whole.stepSurgePeak,
       stepSurgePeakQuarterTick: quarter.stepSurgePeak,
+      weighedEndSpeed: weighed.whole.endSpeed,
+      weighedEndSpeedQuarterTick: weighed.quarter.endSpeed,
+      lightRollEndSpeed: lightRoll.whole.endSpeed,
+      lightRollEndSpeedQuarterTick: lightRoll.quarter.endSpeed,
       // The harness times the sea query, not the hull's own work, so this is the sea's share of a step only.
       seaMicrosecondsPerStep: (1000 * (after.waterMs - before.waterMs)) / steps,
     },
@@ -167,6 +222,14 @@ export const benchmark: Benchmark = {
     // The largest per-tick slice surge force over the script at a quarter tick over that at a whole tick: the same
     // force within a factor of 1.5 either way.
     { id: 'surgePeak', unit: '1', kind: 'band', min: 0.67, max: 1.5 },
+    // The same three on the weighed boat and on the sailing load 20 percent lighter in roll, at the same bands: the step
+    // is no more a setting for one load than for another, so the claim and its tolerance are the sailing load's.
+    { id: 'weighedSpeed', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
+    { id: 'weighedHeading', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
+    { id: 'weighedPlace', unit: '1', kind: 'band', min: 0, max: 0.02 },
+    { id: 'lightRollSpeed', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
+    { id: 'lightRollHeading', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
+    { id: 'lightRollPlace', unit: '1', kind: 'band', min: 0, max: 0.02 },
   ],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),
