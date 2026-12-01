@@ -8,6 +8,7 @@ import { abs, cos, max, PI, sin, sqrt } from '@luovi/core/math'
 import { balticWater, hboatReference, ships } from '@luovi/data'
 import { readShipBody, type WorldShip } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
+import { aboard, spanAmong } from './rigs/aboard.ts'
 
 const DEGREE = PI / 180
 const hboat: ShipDefinition = ships.hboat
@@ -64,48 +65,20 @@ const rigWeightOnHull = (harness: Harness, ship: WorldShip): number => {
   )
 }
 
-/**
- * kg: everything aboard as the definition counts it, independent of how the world splits it: the load condition's mass
- * items, and every part of the composed rig, its spars, free nodes and free edges and each sail's cloth over its cut, the
- * girth and roach of each station joined by straight lines, times its height (the mean of its two edges from corner to
- * corner as the rig stands at rest, read from the derived buffer's rig nodes).
- */
-const aboard = (harness: Harness, ship: WorldShip, rig: RigDefinition, loadCondition: string): number => {
-  const items = (hboat.loadConditions[loadCondition]?.items ?? []).reduce(
-    (sum, id) => sum + (hboat.massItems.find((item) => item.id === id)?.mass ?? 0),
-    0,
+/** kg: everything aboard as the definition counts it, its rig's cloth spanned by the rig's nodes as the world stands it. */
+const everythingAboard = (harness: Harness, ship: WorldShip, rig: RigDefinition, loadCondition: string): number => {
+  const { offset, length } = ship.regions.derived.rigNodes
+  const nodes = harness.derived.subarray(offset, offset + length)
+  const { items, spars, sails } = aboard(
+    hboat,
+    loadCondition,
+    rig,
+    spanAmong(
+      rig.nodes.map((node) => node.id),
+      nodes,
+    ),
   )
-  const nodes = ship.regions.derived.rigNodes.offset
-  const span = (from: string, to: string): number => {
-    const a = nodes + 3 * rig.nodes.findIndex((node) => node.id === from)
-    const b = nodes + 3 * rig.nodes.findIndex((node) => node.id === to)
-    const d = harness.derived
-    const dx = (d[a] ?? 0) - (d[b] ?? 0)
-    const dy = (d[a + 1] ?? 0) - (d[b + 1] ?? 0)
-    const dz = (d[a + 2] ?? 0) - (d[b + 2] ?? 0)
-    return sqrt(dx * dx + dy * dy + dz * dz)
-  }
-  const spars = rig.spars.reduce((sum, spar) => sum + spar.mass, 0)
-  const free = rig.nodes.reduce((sum, node) => sum + (node.kind === 'free' ? node.mass : 0), 0)
-  const sails = rig.sails.reduce((sum, sail) => {
-    const edges = [sail.edgeA, sail.edgeB].reduce(
-      (total, edge) => total + (edge.attach === 'free' ? edge.linearMass * edge.length : 0),
-      0,
-    )
-    const cut = [...sail.girths].sort((p, q) => p.at - q.at)
-    let girthOverHeight = 0
-    for (let i = 1; i < cut.length; i += 1) {
-      const low = cut[i - 1]
-      const high = cut[i]
-      if (low !== undefined && high !== undefined) {
-        girthOverHeight += (high.at - low.at) * 0.5 * (low.length + low.roach + high.length + high.roach)
-      }
-    }
-    const { a0, a1, b0, b1 } = sail.corners
-    const height = 0.5 * (span(a0, a1) + span(b0, b1))
-    return sum + edges + sail.cloth.arealMass.value * girthOverHeight * height
-  }, 0)
-  return items + spars + free + sails
+  return items + spars + sails
 }
 
 /**
@@ -163,7 +136,7 @@ const measure = (harness: Harness): Measurement => {
   harness.load(atRest(certificate.loadCondition, certificate.waterDensity))
   const ship = onlyShip(harness)
   const rig = composeRig(hboat.rig, SAIL_SETS, hboat.tunings[TUNING])
-  const everything = aboard(harness, ship, rig, certificate.loadCondition)
+  const everything = everythingAboard(harness, ship, rig, certificate.loadCondition)
   const start = readShipBody(harness.state, ship)
   const gravity = harness.environment.constants.gravity
   let drift = 0
