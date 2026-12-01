@@ -59,3 +59,20 @@ Decided by the owner on 2026-12-01 for ticket [#56](https://github.com/nipatiitt
 - The sails and gear of a sail set not bent on are not aboard; they weigh nothing in any load condition.
 - The cockpit well, its flooding and the cabin trunk's buoyancy are not modelled: the hull is its stations closed across the top of the side.
 - The wave drag table is computed at one flotation, the design load's, and scaled to any other load by that load's weight: a load that floats deeper or trims otherwise keeps the design load's ratio of drag to weight. The sinkage and trim a hull takes at speed are not in it, the slice method's open question (ADR 0014).
+
+## Amendment, 2026-12-01: the world steps ships
+
+`sim-world` now loads and steps whole ships, as the Tick section above says. Where what was built says more than this record did, or differs from it:
+
+- The instance's pose, velocity and attitude are the centre of gravity's, where the hull law holds the body: its east and north and the heading; its velocity and the angular velocity in the body frame; its height above the mean water level, heel and trim. The scenario contract's doc comments say so.
+- A control input applied at tick T sets the target before the step that starts in T, so the first slew toward it is in that step. The helm's blade angle at the step's start and end, which the hull law reads, are the pivot control's current value before and after its slew.
+- A definition may declare at most one pivot control: the hull law turns every hinged blade by one angle, so a second helm would move nothing, and the world refuses it at load.
+- A mass control whose item the load condition does not carry moves nothing. The H-boat's crew control is inert in her `weighed` and `certificate` loads, which carry no crew.
+- The frame conversions between the hull law and the rig (the body origin at the centre of gravity less R c, the Euler rates as a world angular velocity, the rig's body-frame load about the body origin as a wrench in the levelled axes about the centre of gravity) live in `packages/sim-world/src/frames.ts` and nowhere else.
+- The world starts a ship at the hull law's rest attitude of her load condition's rigid body. The rig's carried weight is not in that solve (`restAttitude` takes no outside load), so a ship whose rig carries weight starts high by its share and settles in the first seconds: the H-boat's 15.2 kg of boom, sails and sheets settle her 2.2 mm and 0.02 degrees by the head. ADR 0010's "no run begins with a settle transient" holds to that, until the rest solve takes the rig's weight.
+- The definition hash is FNV-1a over the definition's canonical text, the text the bake writes it in; the canonical serialiser moved from `tool-bake` to `core` beside the hash, as ADR 0009 has it.
+- `ship.rest` and `ship.engine` gate the coupling: her flotation against the class model's certificate condition, her stillness at rest, the weight aboard counted once, the heel her crew gives on either rail, the state hash across engines, a resumed and a reloaded run ending on the same bits, and a control's slew at its cited rate.
+
+Limits added:
+
+- Ships do not affect one another. There is no blanketing, wake or collision between ships of one scenario; each is stepped in the environment alone.

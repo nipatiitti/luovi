@@ -109,13 +109,16 @@ export const ShipInstanceSchema = v.strictObject({
   tuning: id,
   /** The sail sets bent on, merged onto the base rig in this order; empty is the base rig alone. */
   sailSets: v.array(id),
-  /** m, m, and rad about world z from east, counter-clockwise. */
+  /** The centre of gravity's east and north, m, and the heading, rad about world z from east, counter-clockwise. */
   pose: v.strictObject({ x: finite, y: finite, yaw: finite }),
-  /** Body frame, m/s and rad/s; absent is at rest. */
+  /** The centre of gravity's velocity and the angular velocity, body frame, m/s and rad/s; absent is at rest. */
   velocity: v.optional(v.strictObject({ linear: Vec3Schema, angular: Vec3Schema })),
   /** Control id to absolute target; unnamed controls start at their rest value. */
   controls: v.optional(v.record(id, finite)),
-  /** m, rad, rad; only for benchmarks that start away from the solved static equilibrium. */
+  /**
+   * The centre of gravity's height above the mean water level (m), heel to starboard and trim bow down (rad); only for
+   * benchmarks that start away from the solved static equilibrium.
+   */
   attitude: v.optional(v.strictObject({ z: finite, heel: finite, trim: finite })),
 })
 

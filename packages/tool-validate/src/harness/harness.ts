@@ -1,4 +1,4 @@
-import { type EnvironmentQuery, hashState, loadWorld, type World } from '@luovi/sim-world'
+import { type EnvironmentQuery, hashState, loadWorld, resumeWorld, type World } from '@luovi/sim-world'
 import type { Harness, HarnessIo } from './types.ts'
 
 /** The only Harness implementation, over sim-world's public surface. */
@@ -64,8 +64,19 @@ export const createHarness = (io: HarnessIo): Harness => {
     get layout() {
       return loaded().layout
     },
+    get ships() {
+      return loaded().ships
+    },
     get effectiveScenario() {
       return loaded().effectiveScenario
+    },
+    get inputs() {
+      return loaded().inputs
+    },
+    applyInput: (input) => loaded().applyInput(input),
+    snapshot: () => loaded().snapshot(),
+    resume: (snapshot) => {
+      world = resumeWorld(snapshot)
     },
     hash: () => hashState(loaded().state),
     readBinary: io.readBinary,

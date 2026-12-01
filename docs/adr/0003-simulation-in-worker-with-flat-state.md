@@ -37,3 +37,7 @@ Decided with the ship definition contract, version 2, recorded in [ADR 0016](001
 - The derived buffer carries per ship the hull law's readout, the rig's loads, the line tensions, the rig node positions and the strip corners.
 - `core` describes the regions (`StateLayout`); `sim-world` computes the layout at load from the models' own lengths, so `core` no longer has a function from definitions to a layout.
 - "Every sail in a definition is always cloth in state" becomes: every sail of the sail sets a scenario bends on is always cloth. The sail sets are chosen at load and are reload-only, as a load condition is; there is still no hoisted or furled flag.
+
+## Amendment, 2026-12-01: resuming a snapshot
+
+Built with the world that steps ships (ADR 0016, amendment of 2026-12-01). `World.snapshot()` returns the effective scenario, the tick and a copy of the state buffer, and `resumeWorld` starts a world from them that continues bit for bit (`ship.engine` gates it). The resumed world's applied-input stream starts empty, since every input applied before its tick is in its effective scenario or its state; an input scheduled for a later tick is not in a snapshot and is sent again. A resumed world fills the rig's node positions and strip corners from the state at once; the hull's readout, the rig's loads and the line tensions follow from its first tick.

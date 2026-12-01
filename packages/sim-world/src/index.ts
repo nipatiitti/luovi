@@ -1,5 +1,9 @@
 export { effectiveSeaBlock } from './effective.ts'
-export { loadWorld, type World } from './world.ts'
+export { loadWorld, resumeWorld, type Snapshot, type World } from './world.ts'
+// A ship as the world loads and steps her (ADR 0016): her regions, her load report and the readers of her state.
+export type { LoadReport, WorldShip } from './ship.ts'
+export type { ShipBody } from './frames.ts'
+export { readControl, readShipBody } from './read.ts'
 
 // The state hash a benchmark compares across engines, so a benchmark reads sim-world's surface alone (ADR 0010).
 export { hashState } from '@luovi/core'
@@ -72,8 +76,10 @@ export {
 } from '@luovi/sim-rig'
 
 export type {
+  AppliedInput,
   EffectiveScenario,
   EnvironmentQuery,
+  Input,
   SeaDescription,
   SpectrumParameters,
   StateLayout,

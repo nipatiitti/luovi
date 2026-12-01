@@ -27,7 +27,7 @@ export type FromWorker =
       /** null: flat water. */
       readonly sea: SeaDescription | null
       readonly effectiveScenario: EffectiveScenario
-      /** Definition hash per ship definition id; empty until ships load in step 2. */
+      /** Definition hash per ship definition id of the scenario's ships (ADR 0009). */
       readonly definitionHashes: Readonly<Record<string, number>>
     }
   /** Sent after the tick at which one or more environment inputs were applied. */
