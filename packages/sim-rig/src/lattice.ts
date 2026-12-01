@@ -1,8 +1,7 @@
 import { abs, PI, sqrt } from '@luovi/core/math'
 
 // The vortex lattice of the sail flow (ADR 0015): one horseshoe per strip of cloth, its bound vortex on the strip's
-// quarter chord and its two legs trailing downwind for ever, mirrored in a level plane so that no air crosses the deck
-// or the sea. These are the Biot-Savart integrals of those pieces and the dense solve that ties the strips together.
+// quarter chord and its two legs trailing downwind for ever, mirrored in the plane of the deck so that no air crosses it. These are the Biot-Savart integrals of those pieces and the dense solve that ties the strips together.
 
 const FOUR_PI = 4 * PI
 
@@ -104,8 +103,8 @@ const addHorseshoeOnce = (
 
 /**
  * Adds to out[o..o+2] the velocity at p, per unit of circulation, of horseshoe j and of its image under the plane
- * z = `plane`. The image's field at p is the mirror of the horseshoe's own field at the mirrored point, which makes the
- * two together carry no flow through the plane.
+ * n . x = d, given as `plane` = [nx, ny, nz, d] with n a unit vector. The image's field at p is the mirror of the
+ * horseshoe's own field at the mirrored point, which makes the two together carry no flow through the plane.
  */
 export const addHorseshoe = (
   out: Float64Array,
@@ -116,14 +115,28 @@ export const addHorseshoe = (
   pz: number,
   shoes: Float64Array,
   j: number,
-  plane: number,
+  plane: Float64Array,
 ): void => {
+  const nx = plane[0] ?? 0
+  const ny = plane[1] ?? 0
+  const nz = plane[2] ?? 0
+  const off = 2 * (nx * px + ny * py + nz * pz - (plane[3] ?? 0))
   addHorseshoeOnce(out, o, scale, px, py, pz, shoes, j)
-  const before = out[o + 2] ?? 0
+  const ownX = out[o] ?? 0
+  const ownY = out[o + 1] ?? 0
+  const ownZ = out[o + 2] ?? 0
+  out[o] = 0
+  out[o + 1] = 0
   out[o + 2] = 0
-  // Mirror the x and y parts by adding them as they are, the z part by subtracting it.
-  addHorseshoeOnce(out, o, scale, px, py, 2 * plane - pz, shoes, j)
-  out[o + 2] = before - (out[o + 2] ?? 0)
+  addHorseshoeOnce(out, o, scale, px - off * nx, py - off * ny, pz - off * nz, shoes, j)
+  const ix = out[o] ?? 0
+  const iy = out[o + 1] ?? 0
+  const iz = out[o + 2] ?? 0
+  // The image's field keeps its part along the plane and turns its part through the plane around.
+  const through = 2 * (ix * nx + iy * ny + iz * nz)
+  out[o] = ownX + ix - through * nx
+  out[o + 1] = ownY + iy - through * ny
+  out[o + 2] = ownZ + iz - through * nz
 }
 
 /**

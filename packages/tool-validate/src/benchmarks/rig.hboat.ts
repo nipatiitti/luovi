@@ -34,6 +34,17 @@ const sheetedIn = (leeSheet: 'jibSheetPort' | 'jibSheetStarboard'): RigBench => 
   return bench
 }
 
+/** Heeling moment close-hauled with the hull held heeled `degrees` to leeward, the trim and the wind as upright. */
+const heeledMoment = (wind: Triple, degrees: number): number => {
+  const bench = sheetedIn('jibSheetPort')
+  const c = cos(degrees * DEGREE)
+  const s = sin(degrees * DEGREE)
+  // The wind is from starboard, so the masthead goes to port: a turn about the bow by minus the heel.
+  bench.motion.rotation.set([1, 0, 0, 0, c, s, 0, -s, c])
+  bench.stepper.writeRestState(bench.state, bench.motion)
+  return run(bench, wind, SETTLE).moment[0]
+}
+
 /** The tension in a line after the last step, N. */
 const tension = (bench: RigBench, id: string): number =>
   bench.stepper.lineTension[bench.stepper.rig.lineIds.indexOf(id)] ?? 0
@@ -96,6 +107,13 @@ const gates: readonly Gate[] = [
   // A jib let fly on the wind streams and carries next to nothing: what is left is about the mainsail's share. It
   // streams quietly, where a real one flogs: one strip from luff to leech cannot carry a flag's waves (ADR 0015, open).
   { id: 'side-force-jib-let-fly', unit: '1', kind: 'band', min: 0.3, max: 0.75 },
+  // Kerwin 1978, A velocity prediction program for ocean racing yachts (MIT report 78-11), effective angle theory: a
+  // heeled rig answers only the wind across its mast, so the wind spills over it and force and heeling moment fall
+  // about as the cosine of the heel squared, 0.88 at 20 degrees and 0.75 at 30. Past that these sails, trimmed for
+  // the upright wind, meet it too fine and lift.
+  { id: 'heel-moment-heeled-20', unit: '1', kind: 'relative', target: 0.88, tolerance: 0.1 },
+  { id: 'heel-moment-heeled-30', unit: '1', kind: 'relative', target: 0.75, tolerance: 0.1 },
+  { id: 'heel-moment-heeled-60', unit: '1', kind: 'band', min: 0, max: 0.4 },
   // Nothing in the model knows a tack: the mirrored trim in the mirrored wind gives the mirrored load.
   { id: 'other-tack', unit: '1', kind: 'band', min: 0, max: 1e-6 },
   // Head to wind the sails lift and shake and only drag is left.
@@ -160,6 +178,9 @@ const measure = (): Measurement => {
       'jib-sheet-pull-car-aft': carAft.sheet / carForward.sheet,
       'shake-oversheeted-reach': shakeOnReach(90, 2.3, 0.5),
       'side-force-jib-let-fly': letFly.force[1] / base.force[1],
+      'heel-moment-heeled-20': heeledMoment(wind, 20) / base.moment[0],
+      'heel-moment-heeled-30': heeledMoment(wind, 30) / base.moment[0],
+      'heel-moment-heeled-60': heeledMoment(wind, 60) / base.moment[0],
       'other-tack': (Math.abs(mirrored.force[0] - base.force[0]) + Math.abs(mirrored.force[1] + base.force[1])) / size,
       'drive-head-to-wind': luffing.force[0],
       'moving-hull': underWay.force[1] / standing.force[1],

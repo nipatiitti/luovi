@@ -182,6 +182,9 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   let originX = 0
   let originY = 0
   let originZ = 0
+  // The plane no air crosses, [nx, ny, nz, d] with n . x = d: the deck that closes the gap under the sails. It heels
+  // and pitches with the hull, so a heeled sail leans over its deck and never dips through it.
+  const deckPlane = new Float64Array(4)
 
   const resolveWeights = (controls: Float64Array): void => {
     for (let n = 0; n < nodeCount; n += 1) {
@@ -685,8 +688,6 @@ export const createRigStepper = (rig: Rig): RigStepper => {
    */
   const solveFlow = (): void => {
     const n = stripCount
-    // The plane no air crosses: the water, or the deck that closes the gap under the sails, level at the hull's origin.
-    const mirror = originZ + rig.mirrorHeight
     for (let i = 0; i < n; i += 1) {
       const o = 3 * i
       const s = HORSESHOE_STRIDE * i
@@ -738,7 +739,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       for (let j = 0; j < n; j += 1) {
         scratch.fill(0)
         if ((stripArea[j] ?? 0) > 0) {
-          addHorseshoe(scratch, 0, 1, control[o] ?? 0, control[o + 1] ?? 0, control[o + 2] ?? 0, shoes, j, mirror)
+          addHorseshoe(scratch, 0, 1, control[o] ?? 0, control[o + 1] ?? 0, control[o + 2] ?? 0, shoes, j, deckPlane)
         }
         const a =
           (scratch[0] ?? 0) * (controlNormal[o] ?? 0) +
@@ -789,7 +790,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
           boundMid[o + 2] ?? 0,
           shoes,
           j,
-          mirror,
+          deckPlane,
         )
       }
       // Vortices the stream drives cannot blow harder than the stream. Where the lattice says they do, cloth has
@@ -1108,6 +1109,17 @@ export const createRigStepper = (rig: Rig): RigStepper => {
         sampleWind(wind)
         measureShelter()
         measureSteadyFlow(motion)
+        const nx = motion.rotation[2] ?? 0
+        const ny = motion.rotation[5] ?? 0
+        const nz = motion.rotation[8] ?? 1
+        deckPlane[0] = nx
+        deckPlane[1] = ny
+        deckPlane[2] = nz
+        deckPlane[3] =
+          nx * (motion.position[0] ?? 0) +
+          ny * (motion.position[1] ?? 0) +
+          nz * (motion.position[2] ?? 0) +
+          rig.mirrorHeight
         solveFlow()
       }
       outsideX = 0

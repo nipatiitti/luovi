@@ -14,8 +14,8 @@ export interface RigOptions {
   /** m/s^2. */
   readonly gravity: number
   /**
-   * Height above the body origin of the level plane the air is taken not to cross under the sails, m: the deck, where a
-   * hull closes the gap between the sails' feet and the water. Belongs to the hull's side of the ship definition.
+   * Height above the body origin, along the hull's own up, of the plane the air is taken not to cross under the sails,
+   * m: the deck, where a hull closes the gap between the sails' feet and the water. Belongs to the hull's side of the ship definition.
    */
   readonly mirrorHeight: number
 }
