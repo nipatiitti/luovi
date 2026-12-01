@@ -19,3 +19,10 @@ export {
   type FoamReflectanceTable,
   type WhitecapCoverageTable,
 } from './shared/foam.ts'
+export { referenceSeas, type ReferenceSea } from './scenarios/referenceSeas.ts'
+export { hboatReference, type FloatingCondition, type HBoatReference } from './ships/hboat/reference.ts'
+export { folkboatReference, type FolkboatReference } from './ships/folkboat/reference.ts'
+export type { DelftReference, TankRun } from './ships/delftReference.ts'
+export { delftSysser6Reference } from './ships/delft-sysser-6/reference.ts'
+export { delftSysser20Reference } from './ships/delft-sysser-20/reference.ts'
+export { delftSysser33Reference } from './ships/delft-sysser-33/reference.ts'
