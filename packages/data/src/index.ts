@@ -20,6 +20,7 @@ export {
   type WhitecapCoverageTable,
 } from './shared/foam.ts'
 export { referenceSeas, type ReferenceSea } from './scenarios/referenceSeas.ts'
+export { ships } from './ships/index.ts'
 export { hboatReference, type FloatingCondition, type HBoatReference } from './ships/hboat/reference.ts'
 export { folkboatReference, type FolkboatReference } from './ships/folkboat/reference.ts'
 export type { DelftReference, TankRun } from './ships/delftReference.ts'
