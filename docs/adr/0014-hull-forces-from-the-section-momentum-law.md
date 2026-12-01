@@ -45,8 +45,8 @@ Each has a GitHub issue under the wayfinder map. The list is as the port and its
 - Wave-making memory: damping at rest 25 to 27% against 36 to 39% classical, and a disagreement with the simple reference at 5 knots for waves 1 to 1.5 boat lengths long; needs measured seakeeping data and a per-section b(ω) from a 2D boundary-element solve. Roll damping is about half of Masuyama's measured boat at rest and at speed; the law has no wave damping of sway and roll.
 - A bow-down trim feeds a little energy into pitching (about 2.5% negative damping), a property of the ideal law, left in.
 - Not modelled, each found by the paper review: the slowed water behind a full stern, the hull force a rudder induces ahead of itself, diffraction, the largest lift's growth with Reynolds number, a blade's stall astern, a hull past 90 degrees of heel. The free tiller is not in the port: the blade turns as the helm's pivot control is slewed at its own rate (ADR 0016) and the hinge moment is read out.
-- The stand-in sails being too powerful; the Folkboat's data being estimates; the Suomen Joutsen and a J-class not yet run through the model; the tack not yet compared with Masuyama's measured tacks, which needs the sail model.
-- Sail and rig physics is the next session's subject; nothing about it is accepted here.
+- The Folkboat's data being estimates; the Suomen Joutsen and a J-class not yet run through the model; the tack not yet compared with Masuyama's measured tacks, which the sail model of ADR 0015 now makes possible.
+- Sail and rig physics is decided in ADR 0015, which replaced the reference's too powerful sails; nothing about it is accepted here.
 
 ## Amendment, 2026-12-01
 
