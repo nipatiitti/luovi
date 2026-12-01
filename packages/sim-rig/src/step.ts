@@ -19,6 +19,8 @@ import {
 
 const attachmentLag = sailAero.attachmentLag.value
 const separationLag = sailAero.separationLag.value
+const wakeShare = sailAero.wakeShare.value
+const wakeLag = sailAero.wakeLag.value
 const skinFriction = sailAero.skinFriction.value
 const camberFormDrag = sailAero.camberFormDrag.value
 const flagDrag = sailAero.flagDrag.value
@@ -778,6 +780,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   const loadStrips = (state: Float64Array, step: number): void => {
     const attachmentAt = 6 * particleCount
     const fillAt = attachmentAt + stripCount
+    const wakeAt = fillAt + stripCount
     for (let i = 0; i < stripCount; i += 1) {
       const o = 3 * i
       stripForce[o] = 0
@@ -814,7 +817,13 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const held = attachedShare(attachment)
       const e = share * held
       const slope = 2 * camber * side
-      const inflow = ux * (nx + slope * tx) + uy * (ny + slope * ty) + uz * (nz + slope * tz) + (inducedInflow[i] ?? 0)
+      const meeting = ux * (nx + slope * tx) + uy * (ny + slope * ty) + uz * (nz + slope * tz) + (inducedInflow[i] ?? 0)
+      // A strip's circulation cannot change without shedding the change into its wake, and that fresh wake sits just
+      // behind the trailing edge where it cancels half of the change at once (Wagner 1925). The wake's hold fades as
+      // the flow carries it off, so the strip answers the flow it met a few chords ago for one half and the flow it
+      // meets now for the other. Without this a sail pitching in waves swings its lift twice as far as it should.
+      const trailing = state[wakeAt + i] ?? 0
+      const inflow = (1 - wakeShare) * meeting + wakeShare * trailing
       // The incidence is the angle of the flow to the camber line at the three quarter chord point, less the angle that
       // line makes with the chord: taken with both parts of the flow so that a deep bag square to the wind reads as
       // square to it and not as folded back to a small angle.
@@ -934,6 +943,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const fullIdeal = idealAngle(full)
       const wanted = (incidence < 0 ? -1 : 1) * (fullIdeal > TINY ? sqrt(min(1, size / fullIdeal)) : 1)
       const travel = (speed * step) / chord
+      state[wakeAt + i] = trailing + (meeting - trailing) * (1 - exp(-travel / wakeLag))
       state[fillAt + i] = fill + (wanted - fill) * (1 - exp(-travel / FILL_TRAVEL))
       const steady = steadyAttachment(size - ideal, depth)
       // Letting go is quick and taking hold again is slow. With the two times alike the attachment answers at the
@@ -1012,6 +1022,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       // two of travel, while cloth called attached in a flow square to it would start with a force no sail ever had.
       state[6 * particleCount + i] = 0
       state[6 * particleCount + stripCount + i] = 0
+      state[6 * particleCount + 2 * stripCount + i] = 0
     }
   }
 

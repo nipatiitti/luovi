@@ -34,6 +34,10 @@ export interface SailAeroTable {
   readonly attachmentLag: CitedValue
   /** Chord lengths of travel over which a section lets go once it is past its stall angle. */
   readonly separationLag: CitedValue
+  /** Share of a change in attached lift that the wake it sheds holds back at first. */
+  readonly wakeShare: CitedValue
+  /** Chord lengths of travel over which the shed wake lets that share go. */
+  readonly wakeLag: CitedValue
   /** Normal-force coefficient of a plate square to the flow, aspect ratio 1 to 5. */
   readonly plateNormalForce: CitedValue
   /** The two constants of the plate's normal force at other angles: C_N = C_N90 sin a / (A + B sin a). */
@@ -81,6 +85,14 @@ export const sailAero: SailAeroTable = {
   separationLag: {
     value: 1,
     src: 'Estimate: one chord of travel. A sharp leading edge separates at the edge with no boundary layer to delay it, and the stream carries the separated flow over the chord in about one chord of travel; Leishman and Beddoes 1989, J. Am. Helicopter Soc. 34(3), 3-17, quicken their lag in the same sense once the leading-edge vortex is shed. Chosen with attachmentLag so that the H-boat jib flogs only when let fly on a broad reach (ADR 0015)',
+  },
+  wakeShare: {
+    value: 0.5,
+    src: 'Wagner 1925, Z. angew. Math. Mech. 5, 17-35: after a step in incidence a thin section carries half of its final lift at once; the same limit in Theodorsen 1935, NACA Report 496',
+  },
+  wakeLag: {
+    value: 2.5,
+    src: "Estimate: one exponential in place of the two of R. T. Jones 1940, NACA Report 681 (1 - 0.165 exp(-0.0455 s) - 0.335 exp(-0.3 s), s in semi-chords), set to give Theodorsen's lift deficiency near a reduced frequency of 0.5, where Gerhardt, Flay and Richards 2011, J. Fluid Mech. 668, 551-581, and Persson, Larsson and Finnsgard 2024, Ocean Eng. 299, 117311, put yachts pitching in waves",
   },
   plateNormalForce: {
     value: 1.2,

@@ -602,7 +602,7 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     airDensity,
     gravity,
     mirrorHeight,
-    stateLength: 6 * particleCount + 2 * stripCount,
+    stateLength: 6 * particleCount + 3 * stripCount,
     nodeIndex,
   }
 }
