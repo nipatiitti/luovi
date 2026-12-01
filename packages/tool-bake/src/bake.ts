@@ -59,23 +59,25 @@ const massItem = (item: ParsedAuthoredShip['massItems'][number]): MassItem => {
 /**
  * The slice method's table at the design flotation, converted to the contract's basis, and the factor it was converted
  * by. The method gives drag over the weight of the water the canoe body displaces at the cut, rho g V with V its own
- * integral of the cut sections; the contract holds it over the ship's design weight, M g, so the factor is rho V / M.
+ * integral of the cut sections. The hull law multiplies the contract's ratio by its load condition's rigid mass times g
+ * (resolveLoad's, without the weight the rig carries), so the table holds drag over the design load's rigid weight,
+ * M g, and the factor is rho V / M: at the design load the law's drag is then the method's newtons exactly.
  */
 const designWaveDrag = (
   stations: readonly HullStation[],
   flotation: Flotation,
-  design: Weight,
+  rigid: Weight,
   density: number,
   constants: BakeConstants,
 ): { readonly table: WaveDragTable; readonly factor: number } => {
   const method = waveDragTable(stations, flotation, constants.gravity)
-  const factor = (density * method.volume) / design.mass
+  const factor = (density * method.volume) / rigid.mass
   const table = {
     length: method.length,
     flotation: { z: flotation.z, trim: flotation.trim },
     froude: [...method.froude],
     dragOverWeight: method.dragOverWeight.map((ratio) => ratio * factor),
-    src: `${method.src} tool-bake cut the stations at the design flotation and multiplied the method's ratios by rho V / M = ${String(factor)}: the canoe body's ${String(method.volume)} m^3 there in water of ${String(density)} kg/m^3 over the design load's ${String(design.mass)} kg, so each is drag over the whole ship's weight at the design flotation.`,
+    src: `${method.src} tool-bake cut the stations at the design flotation and multiplied the method's ratios by rho V / M = ${String(factor)}: the canoe body's ${String(method.volume)} m^3 there in water of ${String(density)} kg/m^3 over the ${String(rigid.mass)} kg of the design load's rigid mass, its load condition without the weight the rig carries, so each ratio times that mass and g is the method's drag at the design flotation.`,
   }
   return { table, factor }
 }
@@ -113,7 +115,7 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
   const design = combine([load, carried])
   const flotation = floatUpright(shape, design, density.value)
   const afloat = hydrostatics(shape, flotation, density.value)
-  const waveDrag = designWaveDrag(stations, flotation, design, density.value, constants)
+  const waveDrag = designWaveDrag(stations, flotation, load, density.value, constants)
 
   return parseShip({
     version: SHIP_VERSION,

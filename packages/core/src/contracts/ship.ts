@@ -48,9 +48,11 @@ const BladeSchema = v.strictObject({
 
 /**
  * Upright wave-making drag by the slice method (ADR 0014), computed by the bake from the canoe body's stations cut at
- * the design flotation: where the authored design load floats upright at rest. Drag over the whole ship's weight there,
- * the design load's mass times g, so the hull law's drag is this ratio times its own load's weight; against the Froude
- * number on `length`.
+ * the design flotation: where the authored design load, the weight its rig carries included, floats upright at rest.
+ * Drag over the weight of the design load's rigid mass (its load condition as resolveLoad sums it, without the rig's
+ * carried weight), against the Froude number on `length`: the hull law's drag is this ratio times its own load's rigid
+ * weight, which at the design load is the method's drag exactly. The hull law reads it by straight lines between the
+ * Froude numbers, which the bake spaces so that this reading stays close to the method between them.
  */
 const WaveDragTableSchema = v.pipe(
   v.strictObject({
