@@ -190,10 +190,12 @@ export const setUpShip = (
   if (!Object.hasOwn(definition.loadConditions, scenarioShip.loadCondition)) {
     fail('loadCondition', `Expected a load condition of ${definition.id}, got ${scenarioShip.loadCondition}`)
   }
-  const tuning = Object.hasOwn(definition.tunings, scenarioShip.tuning)
-    ? definition.tunings[scenarioShip.tuning]
-    : undefined
-  if (tuning === undefined) return fail('tuning', `Expected a tuning of ${definition.id}, got ${scenarioShip.tuning}`)
+  const tuningId = scenarioShip.tuning
+  const tuning =
+    tuningId !== undefined && Object.hasOwn(definition.tunings, tuningId) ? definition.tunings[tuningId] : undefined
+  if (tuningId !== undefined && tuning === undefined) {
+    fail('tuning', `Expected a tuning of ${definition.id}, got ${tuningId}`)
+  }
   scenarioShip.sailSets.forEach((set, k) => {
     if (!Object.hasOwn(definition.rig.sailSets, set)) {
       fail(`sailSets.${String(k)}`, `Expected a sail set of ${definition.id}, got ${set}`)
