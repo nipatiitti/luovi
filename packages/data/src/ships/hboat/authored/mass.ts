@@ -3,7 +3,8 @@ import type { AuthoredShip } from '@luovi/core'
 // The H-boat's mass items: the class model's mass budget and the items it computes from its own geometry (decision
 // D10), in the drawing's body frame (x forward from station 5, y to port, z up from the construction waterline), each
 // inertia about the item's own centre. Mass is counted once (ADR 0016): the mast extrusion, the boom, the sails, the
-// pole and the rig's free corners are the rig block's, and the base rig's mast joins every load condition as a rod.
+// pole and the rig's free corners are the rig block's, and the base rig's mast joins every load condition as a rod
+// less its bending tip's share, which the rig carries (flexTipMass).
 // What the rig vocabulary does not carry is here: the standing rigging's wires, the spreaders, the mast's fittings and
 // halyards. The wires and spreaders lie where the class model's rig compiler puts them for its default tuning (4.79
 // degrees of rake with 30 mm of prebend), a few centimetres from the straight mast of the rig block. The crew is one

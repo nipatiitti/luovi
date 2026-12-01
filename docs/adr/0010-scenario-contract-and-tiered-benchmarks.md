@@ -28,7 +28,7 @@ The owner decided in the unified physics session that "good enough" is judged to
 
 ## Status note, 2026-12-01
 
-For the hull benchmarks the owner settled how gates are restated: a gate holds a research number with a stated tolerance, a miss whose effect on handling is minimal has its band widened with the effect stated in its comment, and a miss a player could notice is hunted (`docs/adr/0014`, amendment of 2026-12-01). Sail benchmarks wait for sail physics.
+For the hull benchmarks the owner settled how gates are restated: a gate holds a research number with a stated tolerance, a miss whose effect on handling is minimal has its band widened with the effect stated in its comment, and a miss a player could notice is hunted (`docs/adr/0014`, amendment of 2026-12-01). The sail benchmarks came with sail physics (`docs/adr/0015`), whose `rig.*` gates are judged by feel and order of magnitude as the note of 2026-11-17 says.
 
 ## Amendment, 2026-12-01: scenario version 2 and the load report
 

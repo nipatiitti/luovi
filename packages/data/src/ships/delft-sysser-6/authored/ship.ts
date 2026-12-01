@@ -3122,7 +3122,7 @@ export const ship: AuthoredShip = {
       },
     ],
     deckHeight: { value: 0.9, src: 'Estimate: the deck edge 0.9 m above the water assumed by the build' },
-    // The tank's water, in which the model's mass is the canoe body's displacement.
+    // The tank's water, in which the model's mass floats it level on its design waterline.
     designLoad: {
       loadCondition: 'towed',
       density: { value: 999.1, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
@@ -3132,13 +3132,13 @@ export const ship: AuthoredShip = {
   massItems: [
     {
       id: 'model',
-      mass: 14873.6,
-      centre: [-5.0172, 0, 0],
+      mass: 15592.5,
+      centre: [-5.0165, 0, 0],
       inertia: {
         kind: 'radii',
         radii: [1.4582, 2.50938, 2.50938],
       },
-      src: "Estimate: the canoe body's displacement in fresh water, with the radii of gyration of the build. The centre is on the waterline over the build's centre of buoyancy floating level (canoe body and blades, 31 mm above the waterline at this mass), as a tank model is ballasted to float level on its design waterline; the build's own centre, 0.22 m further aft, trimmed it 1.6 degrees by the stern",
+      src: "Estimate: what the whole model (canoe body and blades, as tool-bake's hydrostatics count them) displaces floating level on its design waterline, z 0, in the tank's fresh water, as a tank model is ballasted to float there, with the radii of gyration of the build. It replaces 14873.6 kg, the canoe body's displacement alone, which floated the model 31 mm above that waterline. The centre is on the waterline over the centre of buoyancy floating so; the build's own centre, 0.22 m further aft, trimmed it 1.6 degrees by the stern",
     },
   ],
   loadConditions: { towed: { items: ['model'] } },
