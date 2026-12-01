@@ -13,6 +13,7 @@ import { benchmark as hullSections } from './hull.sections.ts'
 import { benchmark as hullShip } from './hull.ship.ts'
 import { benchmark as hullSideForce } from './hull.side-force.ts'
 import { benchmark as bandHs } from './ocean.band-hs.ts'
+import { benchmark as spectrumLevels } from './ocean.spectrum-levels.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
 import { benchmark as rigBrig } from './rig.brig.ts'
 import { benchmark as rigDeterminism } from './rig.determinism.ts'
@@ -27,6 +28,7 @@ export const benchmarks: readonly Benchmark[] = [
   hashEnvironment,
   bandHs,
   tailVariance,
+  spectrumLevels,
   hullSections,
   hullEquilibrium,
   hullSideForce,

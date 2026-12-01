@@ -67,3 +67,31 @@ Decided by the owner on the ocean update ticket ([#61](https://github.com/nipati
 
 - The onset steepness is 0.21, from 0.18. The measured equilibrium range gives the 1 to 3 m waves up to twice the energy, and on that spectrum 0.18 spilled about twice the cited cover. At 0.21 the bright foam seen straight down from 100 m covers 1.20% of the gulf sea against Brumer et al. 2017's 1.36% at 12 m/s, and 6.1% of the storm against 5.5% at the law's upper limit; the sailing day and the archipelago show 0.17% and 0.06% against 0.31% and 0.49%. These are pixel counts of one frame each, not a benchmark, and the value stays a flagged estimate in `data`.
 - The whitecaps are drawn on the 32-component band, which stays. The hex-tiled cascade 0 is still decided and unbuilt.
+
+## Review against the papers, 2026-12-01
+
+Not a decision. The same review as ADR 0005's section of this date, for what is drawn. "Reported" marks a reviewer's figure the coordinator did not re-derive; nothing here was seen on a GPU.
+
+Corrections:
+
+- The tail's dispersion is no longer gravity-only. The floor tile's reason, a 1 cm Nyquist wavelength "where gravity-only dispersion ends", was wrong by a decade: surface tension already adds 6% to the frequency of a 5 cm wave and doubles that of a 1 cm wave, and three of the four reference seas draw their last cascade wholly in that range. Each bin's frequency is now ω² = (gk + σk³/ρ) tanh kd with the Baltic reference water's surface tension and density from `data`. The spectrum's mapping between frequency and wavenumber is unchanged.
+- The stamp pass does not map stamps to their undisplaced positions (2026-10-24). It compares positions as they arrive, and the surface's interface asks the sender to invert the displacement. No caller sends stamps yet.
+- The golden-angle turn of the finer cascades is unbuilt, like the hex-tiled cascade 0; the ocean update amendment names only the latter. The sea drawn today repeats as the cascade layout amendment measured before both.
+- Callaghan et al. 2012's 1.4 to 4.8 s is not a range a whitecap's decay time lies in. It is how far the area-weighted mean moved between the paper's four observation periods (Table 5, read from the full text; the whole set is 4.2 s). Single whitecaps ran from 0.2 to 10.4 s, the decay time grew with the foam patch's area, and it was unrelated to the breaker's speed. `data` now carries 4.2 s for a hull's foam and says so on the whitecap table's two decay entries, whose values are unchanged.
+
+Open questions:
+
+- Whitecap foam fades too fast for the paper it cites. A third of the breaking wave's period is 0.2 to 1.4 s on the reference seas' crest bands, and the 3.5 s limit is never reached. The period scaling has support only as the life of the active roller. A fade near 4.2 s independent of the wave would leave several times more fading foam for the same rollers, so the onset would have to be re-fitted with it; the paper also expects shorter foam life at Baltic salinity than on the ocean. Proposed gate: the area-weighted fade time inside 1.4 to 4.8 s on every reference sea.
+- Reported from a CPU reconstruction of the roller code, within 1.5 times the pixel counts above: the far field's expected cover is 1.7 to 5.3 times the near field's on the same sea; the band's dominant waves never break on any reference sea, where field studies have 1 to 7% of dominant waves breaking; and the cover moves as about the ninth power of the short-wave level, so one onset for crest bands of different widths is fragile. A headless port of the near-field roller would let near and far be gated against each other.
+- The roughness floor is zero on the three summer seas, because the spectrum already exceeds Cox and Munk there (ADR 0005, same date). The drawn slopes are also nearly isotropic, 1.05 upwind over crosswind, where Cox and Munk measured a clearly longer glitter along the wind; Banner's wide high-wavenumber spreading is an extrapolation he made himself, not a measurement.
+- Reported: the four-sample sky reflection is 13 to 22% low within a degree of the horizon, which from a 2 m eye is everything beyond about 115 m. The ring morph blends both a component's weight and its unresolved variance linearly, though the variance a vertex carries goes as the weight squared, so up to a quarter of that component's slope variance is missing halfway through a morph.
+- Hull foam is switched off with the breaking foam on flat water, so a calm harbour or a polar run would show no stamp when stamps arrive.
+- Nothing is drawn around a hull today. For the slices that add it, the review proposes: the wake drawn from the same wave amplitude function the hull's wave drag is baked from, so its energy matches the drag by construction (an H-boat stays in the Kelvin regime at every displacement speed); and rudder ventilation after Harwood, Young and Ceccio 2016, which for a rudder under a hull needs both stall and an air path, is marginal at hull speed, and stays ventilated until the helm is eased. Those belong to the hull's ADR when it is written.
+
+## Amendment, 2026-12-01: onset on the lowered short waves
+
+Follows ADR 0005's amendment of the same date, and like it has not been seen on a GPU. It replaces the ocean update amendment's onset value; the rest stands.
+
+- The onset steepness is 0.17, from 0.21, and the full steepness 0.22, the same ramp. The short waves lost 1.4 to 2 times their energy, and the cover moves as about the ninth power of their level: at 0.21 the new sea would spill about a quarter of the foam on the gulf and the storm.
+- It was fitted without pictures, on a CPU reconstruction of the roller and trail code that landed within 1.5 times the earlier pixel counts. At 0.17 the reconstruction gives 0.54%, 0.58%, 1.52% and 3.36% cover on the four reference seas, against 0.15%, 0.26%, 1.43% and 4.23% at 0.21 on the earlier spectrum, and against Brumer et al. 2017's 0.49%, 0.31%, 1.36% and 5.5%. The gulf is held, the storm loses a fifth, and the two summer seas gain two to four times, toward the law they undershot.
+- Banner's level does not grow with the wind, so the cover now grows with the wind more slowly than Brumer's law: by the reconstruction 2.6 times from 7 to 12 m/s where the law has 4.3. The onset stays a flagged estimate and the owner's eye decides it.

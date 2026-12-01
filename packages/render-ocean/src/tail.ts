@@ -28,7 +28,7 @@ export const MAX_CASCADES = 4
 const PERIOD_TICKS = 60_000
 
 /** Where each field of the `Tail` uniform starts, in 4-byte words; the WGSL struct below lists them in this order. */
-const TAIL_WORD = { gravity: 0, depth: 1, tick: 2, cascades: 4, crests: 4 + 4 * MAX_CASCADES } as const
+const TAIL_WORD = { gravity: 0, depth: 1, tick: 2, capillarity: 3, cascades: 4, crests: 4 + 4 * MAX_CASCADES } as const
 
 const TAIL_UNIFORM_BYTES = 4 * (TAIL_WORD.crests + 4 * MAX_CASCADES)
 
@@ -66,7 +66,8 @@ struct Tail {
   depth: f32,
   // The slot's tick modulo the tail's period.
   tick: u32,
-  _pad: u32,
+  // Surface tension over density, m^3/s^2.
+  capillarity: f32,
   cascades: array<Cascade, ${String(MAX_CASCADES)}>,
   // Per cascade, the crest bands' split wavenumber, rad/m.
   crests: array<vec4f, ${String(MAX_CASCADES)}>,
@@ -125,9 +126,11 @@ fn bin_at(c: u32, ix: u32, iy: u32) -> Bin {
   let a = h0[base + iy * N + ix];
   // -k; the Nyquist row and column are their own mirror, which keeps their fields real.
   let b = h0[base + ((N - iy) % N) * N + (N - ix) % N];
-  // Gravity-only finite-depth dispersion, omega^2 = g k tanh(k d), per bin. tanh(9) is 1 in f32, and some
-  // implementations form tanh from exponentials that overflow far beyond it.
-  let omega = sqrt(tail.gravity * k * tanh(min(k * tail.depth, 9.0)));
+  // Finite-depth gravity-capillary dispersion, omega^2 = (g k + (sigma / rho) k^3) tanh(k d), per bin. Surface tension
+  // matters to every wave the last cascade draws: without it a 5 cm wave runs 6% slow and a 1 cm wave at half its
+  // speed, and no wave could travel slower than gravity allows (the true minimum is 0.23 m/s, at 1.7 cm). tanh(9) is 1
+  // in f32, and some implementations form tanh from exponentials that overflow far beyond it.
+  let omega = sqrt((tail.gravity * k + tail.capillarity * k * k * k) * tanh(min(k * tail.depth, 9.0)));
   let cycles = (u32(round(omega / OMEGA_STEP)) % PERIOD) * tail.tick % PERIOD;
   let turn = TAU * f32(cycles) / f32(PERIOD);
   let e = vec2f(cos(turn), sin(turn));
@@ -407,7 +410,8 @@ const checkResolution = (layout: CascadeLayout): void => {
   }
 }
 
-export const createOceanTail = (device: GPUDevice): OceanTail => {
+/** `capillarity` is the water's surface tension over its density, m^3/s^2. */
+export const createOceanTail = (device: GPUDevice, capillarity: number): OceanTail => {
   const label = 'ocean tail'
   const uniform = device.createBuffer({
     label: `${label} uniform`,
@@ -546,6 +550,7 @@ export const createOceanTail = (device: GPUDevice): OceanTail => {
       uniformFloats.set([tile, layout.choppiness[c] ?? 0], TAIL_WORD.cascades + 4 * c)
     })
     uniformFloats.set([sea.gravity, sea.depth], TAIL_WORD.gravity)
+    uniformFloats[TAIL_WORD.capillarity] = capillarity
     // Each cascade's decade of wavenumbers splits at its geometric middle into a long and a short crest band.
     const splits = layout.kInner.map((inner, c) => Math.sqrt(inner * (layout.kOuter[c] ?? inner)))
     splits.forEach((split, c) => {

@@ -1,7 +1,8 @@
 // Whitecap foam: how bright it is, how fast it fades and how much of the sea it covers. Dierssen 2019's values were
 // read from its full text (Front. Earth Sci. 7:14, section on field spectra, Figure 2A). The Callaghan et al. 2012 decay
-// time is read from the paper's abstract only: the full text could not be reached, so the 3 s is an estimate inside the
-// effective range the abstract states. Brumer et al. 2017's law is their fit to the combined SO GasEx and HiWinGS data
+// time is its Table 5, read from the full text: the area-weighted mean over all 552 breaking waves. The paper's 1.4 to
+// 4.8 s is the spread of that mean between its four observation periods, not a range of single whitecaps (those ran
+// from 0.2 to 10.4 s), and the decay time grew with the foam patch's area, not with the breaking wave's speed. Brumer et al. 2017's law is their fit to the combined SO GasEx and HiWinGS data
 // against the 10 m neutral wind; the sea's generating wind stands in for it, which ignores atmospheric stability.
 import type { CitedValue, WhitecapTable } from '@luovi/core'
 
@@ -32,8 +33,8 @@ export const foamReflectance: FoamReflectanceTable = {
 
 /** s, the e-folding time of a whitecap's foam area. */
 export const foamDecayTime: CitedValue = {
-  value: 3,
-  src: 'Estimate: Callaghan, Deane, Stokes and Ward 2012, J. Geophys. Res. 117, C09015, doi:10.1029/2012JC008147, abstract only: the effective (area-weighted mean) whitecap foam decay time varied between observation periods from 1.4 to 4.8 s; 3 s lies inside that range, the full text was not reached to confirm a whole-set value',
+  value: 4.2,
+  src: 'Callaghan, Deane, Stokes and Ward 2012, J. Geophys. Res. 117, C09015, doi:10.1029/2012JC008147, Table 5: the effective (area-weighted mean) whitecap foam decay time over the entire data set, 4.2 s, and 1.4 to 4.8 s in the four observation periods; measured on ocean water, and section 4.3.1 expects shorter lifetimes at Baltic salinity',
 }
 
 /** W = coefficient (U10 - offset)^exponent percent of the sea surface, U10 in m/s, fitted for lowerLimit <= U10 <= upperLimit. */
@@ -77,11 +78,11 @@ export const whitecaps: WhitecapTable = {
     src: 'Sutherland and Melville 2015, J. Phys. Oceanogr. 45, section 3: the approximate lower limit of air-entraining breakers is c = 2 m/s, a 2.55 m deep-water wave',
   },
   onsetSteepness: {
-    value: 0.21,
-    src: `Estimate: set so the bright foam seen straight down from 100 m covers about the total of ${brumer2017} on the 12 m/s and 27 m/s reference seas (1.20% against 1.36% and 6.1% against 5.5%, one frame each, counted on the spectrum with the measured equilibrium range)`,
+    value: 0.17,
+    src: `Estimate, not yet seen on a GPU: re-fitted without pictures when the short waves took Banner 1990's level (ADR 0011, 2026-12-01 amendment). A CPU reconstruction of the rollers and their trails gives 1.5% and 3.4% cover on the 12 m/s and 27 m/s reference seas, against 1.4% and 4.2% from the same reconstruction at the earlier 0.21 on the earlier spectrum, whose pictures counted 1.20% and 6.1% against the 1.36% and 5.5% of ${brumer2017}`,
   },
   fullSteepness: {
-    value: 0.26,
+    value: 0.22,
     src: 'Estimate: the width of the ramp from onset, set by eye so a breaking group has a soft edge',
   },
   pointOverGroup: {
@@ -103,11 +104,11 @@ export const whitecaps: WhitecapTable = {
   },
   decayPeriods: {
     value: 0.32,
-    src: `Estimate: with the roller's width it puts the fading foam at about three times the roller's cover. ${scanlonWard2016}`,
+    src: `Estimate: with the roller's width it puts the fading foam at about three times the roller's cover. ${scanlonWard2016}. Callaghan et al. 2012 found the decay time unrelated to the breaker's speed (section 4.3), so the period scaling is not theirs`,
   },
   decayLimit: {
     value: 3.5,
-    src: "Estimate inside Callaghan, Deane, Stokes and Ward 2012's 1.4 to 4.8 s (J. Geophys. Res. 117, C09015, abstract only), the longest a wave's foam is taken to last",
+    src: "Estimate inside the 1.4 to 4.8 s over which Callaghan, Deane, Stokes and Ward 2012's mean decay time varied between observation periods (J. Geophys. Res. 117, C09015, Table 5), the longest a wave's foam is taken to last; no reference sea has a breaking wave long enough to reach it",
   },
   thinSheen: { value: 0.7, src: 'Estimate, by eye: thin foam is wet bubbles that still mirror the sky and glint' },
   thickSheen: {

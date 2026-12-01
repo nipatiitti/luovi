@@ -19,8 +19,9 @@ export const windProfile = (z0: number): ((z: number) => number) => {
 
 /**
  * Fixed-point iterations of x <- X - D(x) for the height at a world point (ADR 0005). Cold, from x = X every call, so a
- * result never depends on call history; with K <= 0.8 two of them bring the storm sea's worst height error to about 1 cm
- * (#4 resolution section 4).
+ * result never depends on call history. Two of them leave the storm reference sea's worst height error at 3.5 cm over
+ * 200 000 points (K 0.60) and under 1 cm on the other three; a third would bring the storm to 0.7 cm, and would change
+ * every height the state hash covers.
  */
 const INVERSE_ITERATIONS = 2
 
