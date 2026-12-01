@@ -42,6 +42,23 @@ export {
   type Recording,
   RecordingSchema,
 } from './contracts/input.ts'
+export {
+  type Line,
+  LineSchema,
+  parseRig,
+  type RigControl,
+  RigControlSchema,
+  type RigDefinition,
+  type RigDefinitionInput,
+  RigDefinitionSchema,
+  type RigNode,
+  RigNodeSchema,
+  type Sail,
+  type SailEdge,
+  SailSchema,
+  type Spar,
+  SparSchema,
+} from './contracts/rig.ts'
 export type { EnvironmentConstants, EnvironmentQuery } from './contracts/environment.ts'
 export type { SeaDescription, SpectrumParameters, WaveComponents } from './contracts/sea.ts'
 export { layoutFor, type ShipDefinition, STATE_HEADER, STATE_VERSION, type StateLayout } from './contracts/layout.ts'
