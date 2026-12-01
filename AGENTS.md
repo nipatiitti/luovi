@@ -2,7 +2,7 @@
 
 - Code style and design judgement calls the reviewer enforces (comments say why, simplicity over cleverness, functional first, narrowing over assertions, no sailing-state special cases, no magic coefficients, units and frames, physics before pixels): `CODING_STANDARDS.md`. Mechanical rules (banned `Math` members, `any`, assertions, promise chains, timers and DOM in simulation packages, package layering) are enforced by `eslint.config.js` and `.dependency-cruiser.cjs`; read them before adding a dependency or a `Math` call.
 
-- No unnecessary markdown: Do not add README, CHANGELOG, CONTRIBUTING, per-package docs, plan or notes `.md` files unless explicitly asked. They bloat the repo and go stale. The design doc lives in `docs/intention` and is exported from its source, not written by hand.
+- No unnecessary markdown: Do not add README, CHANGELOG, CONTRIBUTING, per-package docs, plan or notes `.md` files unless explicitly asked. They bloat the repo and go stale.
 
 ## Project rules (luovi)
 
@@ -18,7 +18,7 @@
 
 - Performance has no millisecond budget: the game is playable on a normal GPU and CPU, at whatever frame rate they reach. Profile it, and address a task that costs too much for what it brings case by case (`docs/adr/0013`). The 60 Hz fixed tick is the determinism clock, not a budget, and determinism is never traded for speed in `sim-*`.
 
-- The design doc is the source of truth for intent; code is the source of truth for behaviour. When they disagree, open the question rather than silently changing either. Once the question is decided, the source doc is corrected and re-exported naming the ADR that decided it; only schedule deviations are recorded on the wayfinder map.
+- The ADRs under `docs/adr/` are the source of truth for decisions; code is the source of truth for behaviour. When they disagree, open the question rather than silently changing either. Once the question is decided, the ADR is amended; only schedule deviations are recorded on the wayfinder map.
 
 - Every user-facing question is asked with the "ask user a question" tool or another relevant tool.
 

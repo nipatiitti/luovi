@@ -5,7 +5,7 @@ export { loadWorld, type World } from './world.ts'
 export { hashState } from '@luovi/core'
 
 // Every pure function a renderer or a benchmark needs is re-exported here, so nothing outside sim-world imports a model
-// package (docs/intention/05).
+// package (.dependency-cruiser.cjs).
 export {
   bandPhases,
   type CascadeLayout,

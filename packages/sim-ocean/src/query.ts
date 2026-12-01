@@ -2,7 +2,7 @@ import type { EffectiveEnvironment, EnvironmentQuery, SeaDescription } from '@lu
 import { exp, expm1, log, max, min, sincos } from '@luovi/core/math'
 import { bandPhases } from './phases.ts'
 
-// The CPU environment query (#8, docs/intention/05). Every per-component factor that does not depend on the point is
+// The CPU environment query (#8). Every per-component factor that does not depend on the point is
 // formed here once, so a call allocates nothing and its inner loops are multiply-adds around one sincos.
 
 /** The height vector10m is given at, m: the scenario contract's definition of the wind field, not a measured value. */

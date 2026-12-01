@@ -1,5 +1,5 @@
 /**
- * The batched environment query (docs/intention/05, #8). Points are xyz triplets in the world frame, z relative to the
+ * The batched environment query (#8). Points are xyz triplets in the world frame, z relative to the
  * mean water level; count = points.length / 3. Every method writes into the caller's out and allocates nothing, because
  * every force module calls it every tick. Each method throws RangeError when out.length is not count times its stride.
  * Results are a pure function of the effective environment, the tick and the points, never of call history; an

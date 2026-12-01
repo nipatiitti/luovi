@@ -2,7 +2,7 @@
 
 **Status: accepted** by the owner on pull request [#64](https://github.com/nipatiitti/luovi/pull/64), on condition that the jib car, the jib shaking on a reach and the upwind drag were looked into first. The first two were faults and are fixed; the drag was not one: it sits inside what the full-scale measurements of Masuyama et al. 2009 give, and the lattice gives the induced drag of theory on a plain wing and a triangular one at 4 to 32 strips. Written and built in the sail physics session ([#55](https://github.com/nipatiitti/luovi/issues/55)).
 
-Every sail of every ship is the same thing: cloth between two edges, cut into strips from foot to head. Each strip carries one horseshoe vortex, all the strips of all the sails are solved together as one lattice once per tick, and one section law turns the flow each strip meets into a force on its four corners. The rig the corners hang on (spars, lines, sliding cars, a bending mast) is solved with the cloth by the small-steps XPBD of ADR 0008. Nothing in the code names a sail type, a tack or a point of sailing: luffing, backing, stalling, heaving to, a square sail caught aback and one sail blanketing another all come out of the same arithmetic on both faces and both edges of the cloth. This supersedes the per-triangle sail polars of the aero chapter and amends ADR 0008, whose solver it keeps.
+Every sail of every ship is the same thing: cloth between two edges, cut into strips from foot to head. Each strip carries one horseshoe vortex, all the strips of all the sails are solved together as one lattice once per tick, and one section law turns the flow each strip meets into a force on its four corners. The rig the corners hang on (spars, lines, sliding cars, a bending mast) is solved with the cloth by the small-steps XPBD of ADR 0008. Nothing in the code names a sail type, a tack or a point of sailing: luffing, backing, stalling, heaving to, a square sail caught aback and one sail blanketing another all come out of the same arithmetic on both faces and both edges of the cloth. This supersedes the per-triangle sail polars first planned and amends ADR 0008, whose solver it keeps.
 
 ## The model
 
@@ -33,7 +33,7 @@ Judged by feel and order of magnitude (ADR 0010 status note). The gates run in `
 
 ## Considered options
 
-- Per-triangle sail polars on the cloth (aero chapter): no sail interaction, no induced drag, and stall and luffing as table shapes instead of states. The unified physics session's stand-in table could not be flattened, twisted or feathered and heeled the H-boat 37 degrees at 8 m/s.
+- Per-triangle sail polars on the cloth (the first plan): no sail interaction, no induced drag, and stall and luffing as table shapes instead of states. The unified physics session's stand-in table could not be flattened, twisted or feathered and heeled the H-boat 37 degrees at 8 m/s.
 - Free vortex shedding from the luff on the coarse lattice: killed in the unified session (dead-run drag twice too high).
 - Resolved flapping cloth: killed in the unified session for cost. Here slack cloth is a strip with no fill and a flag's drag, and the shaking is the fill and the edges moving, not resolved waves.
 - A directly solved tension structure for the rig: not needed. With the air's added mass on the cloth, the leading-edge suction removed and the lattice solved in the hull's steady flow, XPBD at 16 substeps per tick is steady, and the results do not move between 16 and 64 substeps.
@@ -42,7 +42,7 @@ Judged by feel and order of magnitude (ADR 0010 status note). The gates run in `
 
 - `sim-rig` is this model. `sim-world` re-exports it and does not step a rig yet.
 - The ship definition (#56) carries a rig block in this contract, the mirror height (the deck) on the hull's side, and the scenario's existing `clothGrid.rows` and `rigSubsteps`. The ship state carries the rig state buffer. The H-boat and square sail definitions under `packages/tool-validate/src/benchmarks/rigs/` are fixtures until tool-bake writes rigs.
-- The aero and rigging chapters and ADR 0008's rod solve are to be brought in line once this is accepted.
+- ADR 0008's rod solve is to be brought in line with this.
 
 ## Open
 
