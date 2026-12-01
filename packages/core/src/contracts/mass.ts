@@ -87,9 +87,11 @@ export const sumMasses = (parts: readonly MassProperties[]): MassProperties => {
 }
 
 /**
- * kg of a bending spar's mass that swings with its tip: a third of what stands above the support, as for a cantilever's
- * first mode. sim-rig hangs it on the tip, which bends on the beam's spring, and carries its weight and momentum there;
- * a spar that does not bend keeps none.
+ * kg of a bending spar's mass that swings with its tip: a third of what stands above the support, the moment of inertia
+ * of that overhang turning rigidly about the support (m b^2 / 3) lumped at the tip. It is the rig model's estimate from
+ * the sail physics session, not a mode of the beam; ADR 0015's Open list sets it against a Rayleigh estimate. sim-rig
+ * hangs it on the tip, which bends on the beam's spring, and carries its weight and momentum there; a spar that does
+ * not bend keeps none.
  */
 export const flexTipMass = (spar: Spar): number =>
   spar.flex === undefined ? 0 : ((1 - spar.flex.support) * spar.mass.value) / 3
