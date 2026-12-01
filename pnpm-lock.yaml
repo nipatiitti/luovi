@@ -120,6 +120,12 @@ importers:
         specifier: workspace:*
         version: link:../sim-rig
 
+  packages/tool-bake:
+    dependencies:
+      '@luovi/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/tool-scenario:
     dependencies:
       '@luovi/core':
