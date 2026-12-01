@@ -89,7 +89,7 @@ A named set of a ship's mass items, such as the weighed boat or the boat sailing
 _Avoid_: Loading, trim (bare), displacement condition
 
 **Tuning**:
-A named set of fixed line lengths and rig control rest values for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one; its authored source keeps the guide's gauge readings raw.
+A named set of fixed line lengths and rig control rest values for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one. A guide's gauge readings, which set shroud tensions, have nothing to act on until the rig carries shrouds.
 _Avoid_: Rig setup, preset, trim (bare)
 
 **Golden vector**:

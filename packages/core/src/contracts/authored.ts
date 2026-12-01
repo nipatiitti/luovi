@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { CitedValueSchema } from '../cited.ts'
 import { InertiaTensorSchema, LoadConditionSchema } from './mass.ts'
 import { parseContract } from './parse.ts'
-import { RigBlockSchema } from './rig.ts'
+import { RigBlockSchema, TuningSchema } from './rig.ts'
 import { Vec3Schema } from './scenario.ts'
 import { HullControlSchema, HullStationSchema, SourceSchema } from './ship.ts'
 
@@ -150,25 +150,6 @@ const AuthoredMassItemSchema = v.strictObject({
   src: text,
 })
 
-/** How a tuning sets one line: a tension gauge reading as the guide prints it, or a length. */
-const LineSettingSchema = v.variant('kind', [
-  v.strictObject({
-    kind: v.literal('loos'),
-    /** The gauge chart in the shared tables that turns this reading into a tension. */
-    gauge: id,
-    /** The reading, raw. */
-    reading: CitedValueSchema,
-  }),
-  /** m, the line's unstretched length. */
-  v.strictObject({ kind: v.literal('length'), length: PositiveCitedSchema }),
-])
-
-const AuthoredTuningSchema = v.strictObject({
-  lines: v.optional(v.record(id, LineSettingSchema), {}),
-  /** The rest value of a rig control, by control id, in the control's unit. */
-  controls: v.optional(v.record(id, CitedValueSchema), {}),
-})
-
 /** A printed figure the lofted ship must reproduce, and by how much it may miss, in the figure's unit. */
 const PrintedCheckSchema = v.strictObject({
   printed: CitedValueSchema,
@@ -199,7 +180,12 @@ export const AuthoredShipSchema = v.strictObject({
   rig: RigBlockSchema,
   massItems: v.array(AuthoredMassItemSchema),
   loadConditions: v.record(id, LoadConditionSchema),
-  tunings: v.record(id, AuthoredTuningSchema),
+  /**
+   * In the contract's own vocabulary: fixed line lengths and control rests. A tuning guide's gauge readings have no
+   * line to set until the rig carries shrouds (ADR 0015, Open).
+   */
+  tunings: v.record(id, TuningSchema),
+
   controls: v.array(HullControlSchema),
   checks: PrintedChecksSchema,
 })

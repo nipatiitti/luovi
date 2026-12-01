@@ -9,7 +9,6 @@ import {
   resolveLoad,
   SHIP_VERSION,
   type ShipDefinition,
-  type Tuning,
   type WaveDragTable,
 } from '@luovi/core'
 import { round } from '@luovi/core/math'
@@ -58,27 +57,6 @@ const massItem = (item: ParsedAuthoredShip['massItems'][number]): MassItem => {
 }
 
 /**
- * A tuning as the contract holds it: a line's length passes through. A Loos gauge reading is to become a tension on
- * the gauge's chart in the shared tables and then the line's unstretched length under it; no chart is in the shared
- * tables and no authored tuning reads a Loos gauge, so a reading fails the bake naming the chart it needs.
- */
-const tuning = (name: string, authored: ParsedAuthoredShip['tunings'][string]): Tuning => ({
-  lines: Object.fromEntries(
-    Object.entries(authored.lines).map(([line, setting]) => {
-      if (setting.kind === 'loos') {
-        throw new ContractError(
-          'authored',
-          `tunings.${name}.lines.${line}`,
-          `Expected a length: the Loos gauge chart ${setting.gauge} is not in packages/data/src/shared/, so this reading has no tension and no length`,
-        )
-      }
-      return [line, setting.length]
-    }),
-  ),
-  controls: authored.controls,
-})
-
-/**
  * The slice method's table at the design flotation, converted to the contract's basis, and the factor it was converted
  * by. The method gives drag over the weight of the water the canoe body displaces at the cut, rho g V with V its own
  * integral of the cut sections; the contract holds it over the ship's design weight, M g, so the factor is rho V / M.
@@ -110,7 +88,6 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
   const blades = authored.hull.blades.map(bladeFromPlanform)
   const shape = { stations, blades }
   const massItems = authored.massItems.map(massItem)
-  const tunings = Object.fromEntries(Object.entries(authored.tunings).map(([name, set]) => [name, tuning(name, set)]))
   const deckHeight = authored.hull.deckHeight.value
 
   const checks = bakeChecks(authored.checks, shape)
@@ -150,7 +127,7 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
     rig: authored.rig,
     massItems,
     loadConditions: authored.loadConditions,
-    tunings,
+    tunings: authored.tunings,
     controls: authored.controls,
     provenance: {
       tool: BAKE_VERSION,
