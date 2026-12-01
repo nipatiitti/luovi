@@ -31,18 +31,25 @@ const rig = composeRig(hboat.rig, ['spinnaker'])
 /** m^2: main and spinnaker as cut, the area the coefficients are taken on. */
 const sailArea = cutArea(rig, 'main') + cutArea(rig, 'spinnaker')
 
-/** The trim for a wind `degrees` off the bow: the pole's angle off the bow, held level, and the sheets in m. */
+/** The trim for an apparent wind `wind` degrees off the bow: the sheets in m. */
 interface Trim {
   readonly wind: number
-  readonly pole: number
   readonly mainsheet: number
   readonly spinnakerSheet: number
 }
 
-/** Pole well forward and the boom well out, for a wind 120 degrees off the bow. */
-const REACHING: Omit<Trim, 'spinnakerSheet'> = { wind: 120, pole: 56, mainsheet: 2.4 }
-/** Pole squared and the boom right out, for a wind 170 degrees off the bow. */
-const RUNNING: Trim = { wind: 170, pole: 90, mainsheet: 3.3, spinnakerSheet: 3.6 }
+/**
+ * Degrees off the bow the pole stands at, held level, in an apparent wind `wind` degrees off the bow. Fritz Segel, Das H-Boot Trimmbuch, 3.15.4: on a
+ * reach about square to the true wind, which he puts 20 degrees closer than square to the apparent wind, and before
+ * the wind as far aft as square across the boat. The hull stands still here, so the tunnel's wind is the apparent wind
+ * of a boat under way and the pole is 70 degrees to it: 50 degrees off the bow on this reach.
+ */
+const poleFor = (wind: number): number => Math.min(wind - 70, 90)
+
+/** The boom well out, for a wind 120 degrees off the bow. */
+const REACHING: Omit<Trim, 'spinnakerSheet'> = { wind: 120, mainsheet: 2.4 }
+/** The boom right out, for a wind 170 degrees off the bow. */
+const RUNNING: Trim = { wind: 170, mainsheet: 3.3, spinnakerSheet: 3.6 }
 
 /** Where the rig's nodes are at rest, body frame, by id. */
 const restNodes = (bench: RigBench): ReadonlyMap<string, readonly [number, number, number]> => {
@@ -80,7 +87,7 @@ const setPole = (bench: RigBench, degrees: number): void => {
 /** The mean load in a wind from `trim.wind` degrees off the bow on the starboard side. */
 const sail = (air: TunnelConstants, trim: Trim): MeanLoad => {
   const bench = startRig(rig, air, 8, hboat.hull.deckHeight)
-  setPole(bench, trim.pole)
+  setPole(bench, poleFor(trim.wind))
   setControl(bench, 'mainsheet', trim.mainsheet)
   setControl(bench, 'spinnakerSheet', trim.spinnakerSheet)
   return run(bench, [-WIND * cos(trim.wind * DEGREE), WIND * sin(trim.wind * DEGREE), 0], SETTLE)
@@ -105,6 +112,7 @@ const gates: readonly Gate[] = [
 
 const measure = (air: TunnelConstants): Measurement => {
   const pressure = 0.5 * air.airDensity * WIND * WIND * sailArea
+  // The sheet at its rest, where the sail stands steadily with the pole set so.
   const drawing = sail(air, { ...REACHING, spinnakerSheet: 4 })
   const stalled = sail(air, { ...REACHING, spinnakerSheet: 3 })
   const curled = sail(air, { ...REACHING, spinnakerSheet: 6 })
