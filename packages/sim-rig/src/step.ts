@@ -935,7 +935,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const wanted = (incidence < 0 ? -1 : 1) * (fullIdeal > TINY ? sqrt(min(1, size / fullIdeal)) : 1)
       const travel = (speed * step) / chord
       state[fillAt + i] = fill + (wanted - fill) * (1 - exp(-travel / FILL_TRAVEL))
-      const steady = steadyAttachment(size - ideal)
+      const steady = steadyAttachment(size - ideal, depth)
       // Letting go is quick and taking hold again is slow. With the two times alike the attachment answers at the
       // pace a leech swings, and a sail that is only sheeted too hard on a reach pumps itself into flogging.
       const lag = steady < attachment ? separationLag : attachmentLag

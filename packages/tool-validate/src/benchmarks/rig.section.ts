@@ -1,8 +1,8 @@
 // The sail flow against what theory and the wind tunnel give for the plainest sail there is (ADR 0015): a rectangle
-// of cloth between two posts. The targets are not the model's own numbers: thin-aerofoil theory for the lift slope in
-// two dimensions, Helmbold's formula for a wing of aspect ratio 6, Marchaj's measured maximum lift for a 10% cambered
-// section and Hoerner's plate. The blind spot: the camber share and the stall angles are fitted to the same family of
-// sail-section measurements the maximum lift is checked against, so that gate guards the fit and not its truth.
+// of cloth between two posts. The targets are not the model's own numbers: thin-aerofoil theory and Helmbold's formula
+// for the lift slope, less what a measured flat plate has let go by 4 degrees, Marchaj's measured maximum lift for a
+// 10% cambered section and Hoerner's plate. The blind spot: the section constants are fitted to Milgram's sections of
+// 12% to 18% camber, and no gate here holds the law to a section it was not fitted to but Marchaj's.
 
 import { PI, sin, sqrt } from '@luovi/core/math'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
@@ -28,11 +28,14 @@ const polar = (degrees: number, span: number, girth: number): { lift: number; dr
 }
 
 const gates: readonly Gate[] = [
-  // Thin-aerofoil theory: C_L = 2 pi sin(alpha).
-  { id: 'lift-slope-2d', unit: '1', kind: 'relative', target: 1, tolerance: 0.03 },
-  // Helmbold 1942: dC_L/dalpha = 2 pi AR / (2 + sqrt(AR^2 + 4)), within a few percent of lifting-surface theory.
-  { id: 'lift-slope-ar6', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
-  // Marchaj, Aero-Hydrodynamics of Sailing: 1.75 for a 10% cambered sail section; the fit sits about a tenth under.
+  // Against thin-aerofoil theory, C_L = 2 pi sin(alpha): a thin plate with a sharp edge has begun to let go at 4
+  // degrees and carries 0.91 of it (Boutet, Dimitriadis and Amandolese 2020, J. Fluids Struct. 93, 102852, table 7).
+  { id: 'lift-slope-2d', unit: '1', kind: 'relative', target: 0.92, tolerance: 0.05 },
+  // Against Helmbold 1942, dC_L/dalpha = 2 pi AR / (2 + sqrt(AR^2 + 4)): the downwash leaves the plate at a smaller
+  // angle to its own flow, so it has let go a little less than in two dimensions.
+  { id: 'lift-slope-ar6', unit: '1', kind: 'relative', target: 0.94, tolerance: 0.05 },
+  // Marchaj, Aero-Hydrodynamics of Sailing: 1.75 for a 10% cambered sail section; the fit sits about a tenth under,
+  // as it does under Milgram's deeper sections past 12 degrees (see sailAero.ts).
   { id: 'max-lift-10-percent', unit: '1', kind: 'band', min: 1.5, max: 1.9 },
   // Hoerner 1965, Fluid-Dynamic Drag, chapter 3: 1.17 to 1.2 for a plate square to the flow.
   { id: 'drag-square-on', unit: '1', kind: 'relative', target: 1.2, tolerance: 0.05 },

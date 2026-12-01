@@ -4,11 +4,16 @@
 // and how hard a stalled plate is pushed; those are measured, and they live here.
 //
 // The cambered-section figures rest on Milgram 1971 (NASA CR-1767), whose curves are printed as figures only. They were
-// read by eye from the page images in the unified physics session (result note s1b-leech on the archive branch
-// claude/project-thread-mqnuze): maximum lift 2.03 at 17 degrees for 12% camber and 2.5 at 22 degrees for 18%, with
-// Marchaj's 1.75 at 13 degrees for 10% taken second hand. Thin-aerofoil theory gives 3.37, 4.67 and 2.68 at those points,
-// so the sections carry 0.60, 0.54 and 0.65 of it. With the constants below the model's sections peak at 1.64 at 13
-// degrees, 1.85 at 15 and 2.37 at 25: 6%, 9% and 5% low.
+// read from the page images of figures 6a, 6b, 7a, 8a and 8b (the NACA 65 mean line, a circular arc, at 12%, 15% and 18%
+// camber): the lift curve has a knee at 1.5, 3 and 5.5 degrees where the lift is 1.36, 1.68 and 2.0, climbs at about
+// half the thin-aerofoil slope to 2.04 at 18 degrees, 2.27 at 20 and 2.5 at 22, and does not fall away up to 24; the
+// drag is 0.05 and 0.10 at the knee for 12% and 18% and 0.8 at 24 degrees for both. The flat plate is Boutet,
+// Dimitriadis and Amandolese 2020 (J. Fluids Struct. 93, 102852, table 7 and equations 19 to 21): 0.72 at 8 degrees,
+// 0.82 at 14 and 0.90 at 20. The constants below were fitted to those points together and follow the lift within 0.1
+// from the knee to 10 degrees. Past that the measured sections, held between walls, carry up to a quarter more than
+// this law: a term that followed them there put the whole H-boat rig a fifth above the full-scale forces of Masuyama et
+// al. 2009 when sheeted too hard, so it was left out. The first fit of this file, to maximum lift read second hand,
+// was 0.3 low in lift near the knee and put the knee of the 12% section at 9 degrees.
 import type { CitedValue } from '@luovi/core'
 
 export interface SailAeroTable {
@@ -17,10 +22,14 @@ export interface SailAeroTable {
    * this), camber being depth over chord.
    */
   readonly camberHalfLift: CitedValue
-  /** rad above the section's ideal angle at which the lee side starts to let go. */
-  readonly stallOnset: CitedValue
-  /** rad above the ideal angle at which the section is fully stalled. */
-  readonly stallEnd: CitedValue
+  /** The ideal angle of a thin arc, rad, over the square of its camber. */
+  readonly idealAngleRise: CitedValue
+  /** rad above its ideal angle at which a flat section is fully stalled; it starts to let go at the ideal angle. */
+  readonly stallRange: CitedValue
+  /** rad added to stallRange per unit of camber. */
+  readonly stallRangeCamber: CitedValue
+  /** The deepest camber the fitted terms were measured at. */
+  readonly deepestMeasuredCamber: CitedValue
   /** Chord lengths of travel over which a section that has let go takes hold again. */
   readonly attachmentLag: CitedValue
   /** Chord lengths of travel over which a section lets go once it is past its stall angle. */
@@ -42,21 +51,28 @@ export interface SailAeroTable {
   readonly wakeGrowth: CitedValue
 }
 
-const milgramByEye =
-  'Milgram 1971, NASA CR-1767, figures 6 and 8 read by eye in result note s1b-leech (archive branch claude/project-thread-mqnuze), with Marchaj 10% camber second hand'
+const milgram = 'Milgram 1971, NASA CR-1767, figures 6 to 8 read from the page images'
 
 export const sailAero: SailAeroTable = {
   camberHalfLift: {
-    value: 0.186,
-    src: `Estimate: fitted to the share of thin-aerofoil lift at maximum lift, 0.65, 0.60 and 0.54 at 10%, 12% and 18% camber; ${milgramByEye}`,
+    value: 0.4,
+    src: `Estimate: fitted to the lift at the knee of the lift curve, 0.81, 0.76 and 0.71 of thin-aerofoil theory at 12%, 15% and 18% camber; ${milgram}`,
   },
-  stallOnset: {
-    value: 0.105,
-    src: 'Estimate: 6 degrees, the break of the flat plate lift curve; Fage and Johansen 1927, Proc. R. Soc. A 116, 170-197, as used in result note s1-vortex-2d (flat plate breaks near 6 degrees)',
+  idealAngleRise: {
+    value: 2.5,
+    src: `Estimate: fitted to the knee of the lift curve at 1.5, 3 and 5.5 degrees for 12%, 15% and 18% camber (${milgram}) and the ideal angle of 9 degrees of a 25% arc (Collie 2006, PhD thesis, University of Auckland, chapter 6 summary); the fit gives 2.1, 3.2, 4.6 and 9.0`,
   },
-  stallEnd: {
-    value: 0.314,
-    src: `Estimate: 18 degrees, fitted so that maximum lift falls at 13, 15 and 25 degrees for 10%, 12% and 18% camber against 13, 17 and 22 measured; ${milgramByEye}`,
+  stallRange: {
+    value: 0.4,
+    src: `Estimate: 23 degrees, fitted with stallRangeCamber to the lift and drag curves from the knee to 24 degrees; ${milgram}, and the flat plate of Boutet, Dimitriadis and Amandolese 2020, J. Fluids Struct. 93, 102852. Collie 2006 finds two-dimensional sail sections fully separated about 15 degrees past their ideal angle`,
+  },
+  stallRangeCamber: {
+    value: 0.5,
+    src: `Estimate: fitted with stallRange; ${milgram}`,
+  },
+  deepestMeasuredCamber: {
+    value: 0.18,
+    src: 'Milgram 1971, NASA CR-1767: the deepest section tested. The terms fitted to camber are held at this depth beyond it',
   },
   attachmentLag: {
     value: 4,
@@ -71,20 +87,20 @@ export const sailAero: SailAeroTable = {
     src: 'Hoerner 1965, Fluid-Dynamic Drag, chapter 3: 1.17 for a square plate, rising slowly to about 1.2 at aspect ratio 5; the value of the hull law (ADR 0014 reference model, CD_PLATE)',
   },
   plateShapeA: {
-    value: 0.56,
-    src: "Hoerner 1965, Fluid-Dynamic Drag, chapter 3: Kirchhoff's free-streamline shape scaled to the measured level, as the hull law uses it (ADR 0014 reference model, PLATE_A)",
+    value: 0.4,
+    src: `Estimate: fitted to the lift and drag past the knee; ${milgram}. Hoerner 1965, chapter 3, gives 0.56 for Kirchhoff's free-streamline shape, which leaves a flat plate at 20 degrees short of the 0.90 measured by Boutet, Dimitriadis and Amandolese 2020`,
   },
   plateShapeB: {
-    value: 0.44,
-    src: "Hoerner 1965, Fluid-Dynamic Drag, chapter 3: Kirchhoff's free-streamline shape scaled to the measured level, as the hull law uses it (ADR 0014 reference model, PLATE_B)",
+    value: 0.6,
+    src: 'One less plateShapeA, so that the force square to the flow is plateNormalForce',
   },
   skinFriction: {
     value: 0.004,
     src: 'Estimate: turbulent flat plate at a chord Reynolds number near 1e6, Schlichting, Boundary-Layer Theory, 0.074 Re^-0.2 = 0.0047',
   },
   camberFormDrag: {
-    value: 0.85,
-    src: `Estimate: fitted to the minimum drag of the cambered sections, 0.05 at 12% and 0.10 at 18% camber; ${milgramByEye}. Milgram's text gives "about 0.06" for the 12% section`,
+    value: 1.5,
+    src: `Estimate: fitted to the drag at the knee of the lift curve, 0.05 at 12% and 0.10 at 18% camber; ${milgram}. Milgram's text gives "about 0.06" for the minimum`,
   },
   flagDrag: {
     value: 0.1,

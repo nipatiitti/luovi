@@ -5,8 +5,10 @@ import { sailAero } from '@luovi/data'
 // function of the local flow and the cloth's geometry; no function here knows a sail type or a point of sailing.
 
 const camberHalfLift = sailAero.camberHalfLift.value
-const stallOnset = sailAero.stallOnset.value
-const stallEnd = sailAero.stallEnd.value
+const idealAngleRise = sailAero.idealAngleRise.value
+const stallRange = sailAero.stallRange.value
+const stallRangeCamber = sailAero.stallRangeCamber.value
+const deepestMeasured = sailAero.deepestMeasuredCamber.value
 const plateLevel = sailAero.plateNormalForce.value
 const plateA = sailAero.plateShapeA.value
 const plateB = sailAero.plateShapeB.value
@@ -29,17 +31,20 @@ export const camberLiftShare = (camber: number): number => 1 / (1 + camber / cam
 
 /**
  * The incidence at which the flow meets the leading edge head on, rad. Thin-aerofoil theory puts it at zero for an arc;
- * a section that carries only the share eta of its lift throws less upwash ahead of itself, by (1 - eta)(alpha + 2 k),
- * and the entry is head on where that equals eta alpha: 2 k (1 - eta) / eta = 2 k^2 / camberHalfLift. Below it the wind
- * is on the wrong side of the luff and cloth cannot hold its shape there. The fit stops at 18% camber; past it the
- * angle is held to half the angle the arc's own entry makes with the chord, atan(2 k), which the two meet at near 18%,
- * so that a deep bag square to the wind reads as stalled and not as a section at its ideal angle.
+ * measured, the lift curve of a thin arc has its knee a little above that, further the deeper the arc, about as the
+ * square of the camber from 12% to 25%. Below it the wind is on the wrong side of the luff and cloth cannot hold its
+ * shape there. The angle is held to half the angle the arc's own entry makes with the chord, atan(2 k), so that a deep
+ * bag square to the wind reads as stalled and not as a section at its ideal angle.
  */
-export const idealAngle = (camber: number): number => min((2 * camber * camber) / camberHalfLift, atan(2 * camber))
+export const idealAngle = (camber: number): number => min(idealAngleRise * camber * camber, atan(2 * camber))
 
-/** The steady attachment number of a section whose entry incidence is `incidence` rad above its ideal angle. */
-export const steadyAttachment = (incidenceAboveIdeal: number): number =>
-  max(0, min(1, 1 - (incidenceAboveIdeal - stallOnset) / (stallEnd - stallOnset)))
+/**
+ * The steady attachment number of a section of this camber whose entry incidence is `incidence` rad above its ideal
+ * angle. A thin section with a sharp edge starts to let go as soon as it is past that angle; a deeper one takes a
+ * little longer over it, as far as sections were measured.
+ */
+export const steadyAttachment = (incidenceAboveIdeal: number, camber: number): number =>
+  max(0, min(1, 1 - incidenceAboveIdeal / (stallRange + stallRangeCamber * min(camber, deepestMeasured))))
 
 /**
  * Half the angle an arc of cloth of length `girth` subtends when its ends are `chord` apart: sin(theta) / theta =

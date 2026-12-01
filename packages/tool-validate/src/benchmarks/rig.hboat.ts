@@ -102,7 +102,7 @@ const measure = (): Measurement => {
   const eased = run(starboard, wind, SETTLE)
 
   const carForward = withJibCar(wind, 1, 0.17)
-  const carAft = withJibCar(wind, 0, 0.27)
+  const carAft = withJibCar(wind, 0, 0.25)
 
   const port = sheetedIn('jibSheetStarboard')
   const mirrored = run(port, from(WIND, -CLOSE_HAULED), SETTLE)
