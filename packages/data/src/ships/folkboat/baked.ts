@@ -288,7 +288,7 @@ export const ship = {
       },
       "froude": [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75],
       "length": 6.03,
-      "src": "Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; 21 panels a section, 240 time steps, free surface panels of 0.004 L to 0.36 L growing by 1.08 to 2.6 L, smoothing 0.004, the waterline's water spread over 3 panels; slice amplitudes to kL 150 and Michell's thin amplitude beyond, the sum to sec theta 14 in steps of 0.25 rad of lengthwise phase. Upright, cut at a level waterline in the stations' own frame with no sinkage or trim of its own, the canoe body alone; drag over the weight of the water it displaces below that cut. tool-bake cut the stations at the design flotation, each lowered by the waterline's height at its x, and multiplied the method's ratios by rho V / M = 0.9066068671301254: the canoe body's 2.1591900634177694 m^3 there in water of 1003.52 kg/m^3 over the design load's 2390 kg, so each is drag over the whole ship's weight at the design flotation.",
+      "src": "Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; 21 panels a section, 240 time steps, free surface panels of 0.004 L to 0.36 L growing by 1.08 to 2.6 L, smoothing 0.004, the waterline's water spread over 3 panels; slice amplitudes to kL 150 and Michell's thin amplitude beyond, the sum to sec theta 14 in steps of 0.25 rad of lengthwise phase. Upright, the canoe body alone, cut at a flotation with each station's depth measured below the waterline's height at its x, a shear with no rotation, as the archive's code met trim; drag over the weight of the water the canoe body displaces below that cut. tool-bake cut the stations at the design flotation and multiplied the method's ratios by rho V / M = 0.9066068671301254: the canoe body's 2.1591900634177694 m^3 there in water of 1003.52 kg/m^3 over the design load's 2390 kg, so each is drag over the whole ship's weight at the design flotation.",
     },
   },
   "id": "folkboat",
@@ -343,13 +343,13 @@ export const ship = {
       "waveDragFactor": 0.9066068671301254,
     },
     "loft": {
-      "method": "Stations as authored (Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x aft from the waterline's bow end and z from the waterline) Every station coordinate rounded to the micrometre.",
+      "method": "Stations as authored (Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x forward from the waterline's bow end, negative aft of it, and z from the waterline) Every station coordinate rounded to the micrometre.",
       "parameters": {
         "roundedTo": 0.000001,
         "stations": 65,
       },
     },
-    "sourceHash": 2101481718,
+    "sourceHash": 322021768,
     "sources": [
       {
         "id": "GOB",

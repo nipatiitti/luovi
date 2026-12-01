@@ -1,5 +1,5 @@
-import type { HullStation } from '@luovi/core'
-import { ceil, cosh, exp, log, max, min, PI, sincos, sqrt } from '@luovi/core/math'
+import type { HullStation, WaveDragTable } from '@luovi/core'
+import { ceil, cosh, exp, log, max, min, PI, sincos, sqrt, tan } from '@luovi/core/math'
 import { leftWaves, marchSettings, marchSlice, type SliceStack } from './sliceMarch.ts'
 
 // Upright wave-making drag by the slice wave method, model A (ADR 0014; w2-slicewaves.md and slice.py on the archive
@@ -184,14 +184,12 @@ const thinAmplitudeSquared = (
 }
 
 /** The source the table names: the method and every numerical setting it was made with. */
-const SOURCE = `Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; ${String(SECTION_NODES - 1)} panels a section, ${marchSettings}; slice amplitudes to kL ${String(SLICE_CUT)} and Michell's thin amplitude beyond, the sum to sec theta ${String(LARGEST_SECANT)} in steps of ${String(PHASE_STEP)} rad of lengthwise phase. Upright, cut at a level waterline in the stations' own frame with no sinkage or trim of its own, the canoe body alone; drag over the weight of the water it displaces below that cut.`
+const SOURCE = `Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; ${String(SECTION_NODES - 1)} panels a section, ${marchSettings}; slice amplitudes to kL ${String(SLICE_CUT)} and Michell's thin amplitude beyond, the sum to sec theta ${String(LARGEST_SECANT)} in steps of ${String(PHASE_STEP)} rad of lengthwise phase. Upright, the canoe body alone, cut at a flotation with each station's depth measured below the waterline's height at its x, a shear with no rotation, as the archive's code met trim; drag over the weight of the water the canoe body displaces below that cut.`
 
-/** The slice method's table for a canoe body cut at a level waterline. */
+/** The slice method's table for a canoe body cut at a flotation. */
 export interface CanoeWaveDrag {
   /** m, the waterline length of the cut, which the Froude numbers are formed on. */
   readonly length: number
-  /** m, body z of the level waterline. */
-  readonly waterline: number
   /** m^3, the canoe body's volume below the waterline that the drag is divided by, both sides between the sections. */
   readonly volume: number
   readonly froude: readonly number[]
@@ -201,18 +199,24 @@ export interface CanoeWaveDrag {
 }
 
 /**
- * The upright wave-making drag table of a canoe body: drag over the weight of the water it displaces below the level
- * waterline at body z `waterline`, at rising Froude numbers on the waterline length there (the table's own thirteen
- * unless a benchmark asks for others). The stations are bow first, half outlines in the body frame; blades are not part
- * of them. The bake cuts a ship's stations at her design flotation and converts the table to ADR 0016's basis.
+ * The upright wave-making drag table of a canoe body: drag over the weight of the water it displaces below the
+ * waterline of `flotation` (the surface at body z `z` + x tan(`trim`), trim positive bow down), at rising Froude numbers
+ * on the waterline length there (the table's own thirteen unless a benchmark asks for others). The stations are bow
+ * first, half outlines in the body frame; blades are not part of them. The bake cuts a ship's stations at her design
+ * flotation and converts the table to ADR 0016's basis.
  */
 export const waveDragTable = (
   stations: readonly HullStation[],
-  waterline: number,
+  flotation: WaveDragTable['flotation'],
   gravity: number,
   froudeNumbers: readonly number[] = FROUDE,
 ): CanoeWaveDrag => {
-  const sections = immersedSections(stations, waterline)
+  const slope = tan(flotation.trim)
+  const sheared = stations.map((station) => {
+    const drop = flotation.z + station.x * slope
+    return { x: station.x, outline: station.outline.map(([y, z]): [number, number] => [y, z - drop]) }
+  })
+  const sections = immersedSections(sheared, 0)
   const bowX = sections[0]?.x ?? 0
   const along = Float64Array.from(sections, (section) => bowX - section.x)
   const length = along[along.length - 1] ?? 0
@@ -253,5 +257,5 @@ export const waveDragTable = (
     // R = (4 rho g^2 / (pi U^2)) sum, over the weight rho g V.
     return (4 * gravity * sum) / (PI * speed * speed * volume)
   })
-  return { length, waterline, volume, froude: [...froudeNumbers], dragOverWeight, src: SOURCE }
+  return { length, volume, froude: [...froudeNumbers], dragOverWeight, src: SOURCE }
 }

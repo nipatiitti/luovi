@@ -1,5 +1,6 @@
 export { createHull, createHullState, stepHull, towHull } from './hull.ts'
 export type { PreparedHull } from './prepared.ts'
+export { attitudeOf, restAttitude, type RestWater, type Waterline, waterlineOf } from './rest.ts'
 export { prepareSections } from './sections.ts'
 export { waveDragTable } from './waveTable.ts'
 export {
@@ -9,17 +10,13 @@ export {
   READOUT_LENGTH,
   SECTION,
   SECTION_STRIDE,
-  type Blade,
   type CaptiveMotion,
   type HullControls,
-  type HullLines,
   type HullModel,
   type HullStart,
-  type HullStation,
   type HullStepInput,
   type PrepareOptions,
-  type SectionPoint,
+  type RestAttitude,
   type SectionTables,
-  type WaveDragCurve,
   type Wrench,
 } from './types.ts'

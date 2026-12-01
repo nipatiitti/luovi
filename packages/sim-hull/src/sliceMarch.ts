@@ -1,4 +1,5 @@
 import { abs, atan, cos, log, max, min, PI, round, sin, sqrt } from '@luovi/core/math'
+import { solveInPlace } from './linearSolve.ts'
 
 // The body-exact water slice of the slice wave method (ADR 0014; model A of w2-slicewaves.md, slice.py's march on the
 // archive branch claude/project-thread-mqnuze). A transverse slice of water, fixed in the water, sees the canoe body's
@@ -164,48 +165,6 @@ const influence = (py: number, pz: number, panel: Panel, out: Float64Array): voi
   out[1] = 0
   addInfluence(py, pz, panel, out)
   addInfluence(-py, pz, panel, out)
-}
-
-/** Gaussian elimination with partial pivoting in place, the n-by-n matrix row-major: the same operations on every engine. */
-const solveInPlace = (matrix: Float64Array, rhs: Float64Array, n: number): void => {
-  for (let c = 0; c < n; c += 1) {
-    const rowC = c * n
-    let pivot = c
-    let best = abs(matrix[rowC + c] ?? 0)
-    for (let r = c + 1; r < n; r += 1) {
-      const v = abs(matrix[r * n + c] ?? 0)
-      if (v > best) {
-        best = v
-        pivot = r
-      }
-    }
-    if (pivot !== c) {
-      const rowP = pivot * n
-      for (let k = c; k < n; k += 1) {
-        const t = matrix[rowC + k] ?? 0
-        matrix[rowC + k] = matrix[rowP + k] ?? 0
-        matrix[rowP + k] = t
-      }
-      const t = rhs[c] ?? 0
-      rhs[c] = rhs[pivot] ?? 0
-      rhs[pivot] = t
-    }
-    const d = matrix[rowC + c] ?? 0
-    const bc = rhs[c] ?? 0
-    for (let r = c + 1; r < n; r += 1) {
-      const rowR = r * n
-      const f = (matrix[rowR + c] ?? 0) / d
-      if (f === 0) continue
-      for (let k = c + 1; k < n; k += 1) matrix[rowR + k] = (matrix[rowR + k] ?? 0) - f * (matrix[rowC + k] ?? 0)
-      rhs[r] = (rhs[r] ?? 0) - f * bc
-    }
-  }
-  for (let r = n - 1; r >= 0; r -= 1) {
-    const rowR = r * n
-    let s = rhs[r] ?? 0
-    for (let k = r + 1; k < n; k += 1) s -= (matrix[rowR + k] ?? 0) * (rhs[k] ?? 0)
-    rhs[r] = s / (matrix[rowR + r] ?? 1)
-  }
 }
 
 /** The section's nodes at distance along aft of the waterline's forward end, linear between sections, held at the ends. */

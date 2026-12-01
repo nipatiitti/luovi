@@ -20,35 +20,37 @@ export {
   windProfile,
 } from '@luovi/sim-ocean'
 
-// The hull model (ADR 0014): the benchmarks prepare boats and run them captive or free through these.
+// The hull model (ADR 0014): a ship definition's hull block floating a load condition. The benchmarks prepare hulls
+// and run them captive or free through these, and the bake computes the wave drag table with waveDragTable.
 export {
+  attitudeOf,
   BODY,
   BODY_LENGTH,
-  type Blade,
   type CaptiveMotion,
   createHull,
   createHullState,
   type HullControls,
-  type HullLines,
   type HullModel,
   type HullStart,
-  type HullStation,
   type HullStepInput,
   type PreparedHull,
   type PrepareOptions,
   prepareSections,
   READOUT,
   READOUT_LENGTH,
+  type RestAttitude,
+  restAttitude,
+  type RestWater,
   SECTION,
   SECTION_STRIDE,
-  type SectionPoint,
   type SectionTables,
   stepHull,
   towHull,
-  type WaveDragCurve,
+  type Waterline,
+  waterlineOf,
+  waveDragTable,
   type Wrench,
 } from '@luovi/sim-hull'
-export { waveDragTable } from '@luovi/sim-hull'
 
 // The rig model (ADR 0015): a rig composed from a ship's rig block (or checked on its own, a tunnel's test article) is
 // built once, then stepped on the hull's motion in the wind. Its state is the stepper's own buffer, in the world frame;

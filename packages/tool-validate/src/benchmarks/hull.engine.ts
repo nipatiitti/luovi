@@ -6,10 +6,18 @@
 
 import { TICKS_PER_SECOND } from '@luovi/core'
 import { abs, hypot, max, sqrt } from '@luovi/core/math'
-import { BODY, createHull, createHullState, hashState, type PreparedHull, READOUT, type Wrench } from '@luovi/sim-world'
+import { hboatReference, ships } from '@luovi/data'
+import {
+  BODY,
+  createHullState,
+  hashState,
+  type PreparedHull,
+  READOUT,
+  restAttitude,
+  type Wrench,
+} from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
-import { DEGREE, freeRun } from './hull-rigs.ts'
-import { hboat } from './hulls/lines.ts'
+import { DEGREE, freeRun, helmRate, shipHull, startAt } from './hull-rigs.ts'
 import { REFERENCE_SEAS } from './reference-seas.ts'
 
 const SECONDS = 60
@@ -29,7 +37,7 @@ const DRIVE = 300
 const REVERSE = -400
 const HEELING = 3000
 const HELM = 20 * DEGREE
-/** The helm is stepped over and back; the blade follows it at the hull law's tiller rate whatever the step. */
+/** The helm is stepped over and back; the blade follows it at the ship's helm rate whatever the step. */
 const helm = (t: number): number => (t >= 15 && t < 25 ? HELM : 0)
 const wrench = (t: number): Wrench => {
   if (t < 25) return { force: [DRIVE, 0, 0], moment: [0, 0, 0] }
@@ -52,9 +60,10 @@ interface Run {
   readonly stepSurgePeak: number
 }
 
-/** The scripted minute at a number of hull steps per tick, from the design attitude heading east, in the sea of tick 0. */
+/** The scripted minute at a number of hull steps per tick, from her rest attitude heading east, in the sea of tick 0. */
 const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => {
-  const state = createHullState(hull, {}, { environment: harness.environment, tick: 0 })
+  const rest = restAttitude(hull, harness.environment.constants)
+  const state = createHullState(hull, startAt(rest), { environment: harness.environment, tick: 0 })
   const x0 = state[BODY.x] ?? 0
   const y0 = state[BODY.y] ?? 0
   const dt = 1 / (TICKS_PER_SECOND * substeps)
@@ -67,7 +76,7 @@ const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => 
   freeRun(hull, state, {
     environment: harness.environment,
     seconds: SECONDS,
-    rudder: helm,
+    helm: { command: helm, rate: helmRate(ships.hboat) },
     wrench,
     substeps,
     each: (t, s, readout) => {
@@ -105,7 +114,7 @@ const speedOf = (state: Float64Array): number => {
 }
 
 const measure = (harness: Harness): Measurement => {
-  const hull = createHull(hboat().sailing)
+  const hull = shipHull(ships.hboat, hboatReference.sailing.loadCondition)
   const before = harness.timing
   const whole = script(hull, harness, 1)
   const quarter = script(hull, harness, 4)

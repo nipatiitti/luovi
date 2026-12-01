@@ -2,8 +2,8 @@ import type { AuthoredShip } from '@luovi/core'
 
 // Delft Systematic Yacht Hull Series Sysser 33 at full scale (x5.001), as the unified physics session built it from
 // the series' main particulars (h1b-holdout) to hold the hull law out against the tank's side force (DSYHS). Its lines
-// are in that build's own frame, the only one they have: x aft from the waterline's bow end, y to port, z up from the
-// waterline. It has no rig.
+// are in that build's own frame, the only one they have: x forward from the waterline's bow end (so negative aft of
+// it), y to port, z up from the waterline. It has no rig.
 
 export const ship: AuthoredShip = {
   sources: [
@@ -20,7 +20,7 @@ export const ship: AuthoredShip = {
   hull: {
     form: {
       kind: 'stations',
-      src: "Estimate: Sysser 33 at full scale (x5.001), built from main particulars as elliptical sections by the reference's h1b-holdout. Assumed there: deck edge 0.899942 m above the water with a half breadth 1.15 times the waterline's, outlines no smaller than 2 mm at the ends. Frame: the build's own, x aft from the waterline's bow end and z from the waterline",
+      src: "Estimate: Sysser 33 at full scale (x5.001), built from main particulars as elliptical sections by the reference's h1b-holdout. Assumed there: deck edge 0.899942 m above the water with a half breadth 1.15 times the waterline's, outlines no smaller than 2 mm at the ends. Frame: the build's own, x forward from the waterline's bow end, negative aft of it, and z from the waterline",
       stations: [
         {
           x: 0,
@@ -3119,12 +3119,12 @@ export const ship: AuthoredShip = {
     {
       id: 'model',
       mass: 2479.16,
-      centre: [-5.65464, 0, 0],
+      centre: [-5.0475, 0, 0],
       inertia: {
         kind: 'radii',
         radii: [1.14993, 2.66237, 2.66237],
       },
-      src: "Estimate: the canoe body's displacement in fresh water, at the centre and with the radii of gyration of the build",
+      src: "Estimate: the canoe body's displacement in fresh water, with the radii of gyration of the build. The centre is on the waterline over the build's centre of buoyancy floating level (canoe body and blades, 21 mm above the waterline at this mass), as a tank model is ballasted to float level on its design waterline; the build's own centre, 0.61 m further aft, trimmed it 1.0 degree by the stern",
     },
   ],
   loadConditions: { towed: { items: ['model'] } },

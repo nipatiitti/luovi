@@ -12,7 +12,7 @@ import {
   type Tuning,
   type WaveDragTable,
 } from '@luovi/core'
-import { round, tan } from '@luovi/core/math'
+import { round } from '@luovi/core/math'
 import { waveDragTable } from '@luovi/sim-world'
 import { bladeFromPlanform } from './blades.ts'
 import { combine, type Flotation, floatUpright, rigWeight, type Weight } from './flotation.ts'
@@ -78,20 +78,9 @@ const tuning = (name: string, authored: ParsedAuthoredShip['tunings'][string]): 
   controls: authored.controls,
 })
 
-/** The stations sheared so the flotation's waterline is body z 0 at every x: each lowered by its height there. */
-const shear = (stations: readonly HullStation[], flotation: Flotation): HullStation[] => {
-  const slope = tan(flotation.trim)
-  return stations.map((station) => {
-    const drop = flotation.z + station.x * slope
-    return { x: station.x, outline: station.outline.map(([y, z]): [number, number] => [y, z - drop]) }
-  })
-}
-
 /**
  * The slice method's table at the design flotation, converted to the contract's basis, and the factor it was converted
- * by. The method cuts at a level waterline in the stations' frame; the archive's code it was ported from met trim by
- * measuring each station's depth below the tilted waterline at that station's x, a shear with no rotation, and so does
- * this. The method gives drag over the weight of the water the canoe body displaces at the cut, rho g V with V its own
+ * by. The method gives drag over the weight of the water the canoe body displaces at the cut, rho g V with V its own
  * integral of the cut sections; the contract holds it over the ship's design weight, M g, so the factor is rho V / M.
  */
 const designWaveDrag = (
@@ -101,14 +90,14 @@ const designWaveDrag = (
   density: number,
   constants: BakeConstants,
 ): { readonly table: WaveDragTable; readonly factor: number } => {
-  const method = waveDragTable(shear(stations, flotation), 0, constants.gravity)
+  const method = waveDragTable(stations, flotation, constants.gravity)
   const factor = (density * method.volume) / design.mass
   const table = {
     length: method.length,
     flotation: { z: flotation.z, trim: flotation.trim },
     froude: [...method.froude],
     dragOverWeight: method.dragOverWeight.map((ratio) => ratio * factor),
-    src: `${method.src} tool-bake cut the stations at the design flotation, each lowered by the waterline's height at its x, and multiplied the method's ratios by rho V / M = ${String(factor)}: the canoe body's ${String(method.volume)} m^3 there in water of ${String(density)} kg/m^3 over the design load's ${String(design.mass)} kg, so each is drag over the whole ship's weight at the design flotation.`,
+    src: `${method.src} tool-bake cut the stations at the design flotation and multiplied the method's ratios by rho V / M = ${String(factor)}: the canoe body's ${String(method.volume)} m^3 there in water of ${String(density)} kg/m^3 over the design load's ${String(design.mass)} kg, so each is drag over the whole ship's weight at the design flotation.`,
   }
   return { table, factor }
 }

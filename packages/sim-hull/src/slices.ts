@@ -1,6 +1,6 @@
 import { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt, tan } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
-import { HEEL_TANGENT_LIMIT } from './kinematics.ts'
+import { HEEL_TANGENT_LIMIT, pitchFromDesign } from './kinematics.ts'
 import { SLICE, SLICE_STRIDE, STATION_FLOW_STRIDE } from './layout.ts'
 import type { PreparedHull } from './prepared.ts'
 import { BODY, SECTION, SECTION_STRIDE } from './types.ts'
@@ -150,7 +150,7 @@ const sliceSections = (hull: PreparedHull, state: Float64Array): void => {
   const q = state[BODY.pitchRate] ?? 0
   // The section's own vertical speed square to the hull's axis, without the sea's: the water it hands its momentum
   // back to is still water, and the sea's own changes along the hull are the loading law's.
-  const heave = (state[BODY.w] ?? 0) + u * sin(state[BODY.pitch] ?? 0)
+  const heave = (state[BODY.w] ?? 0) + u * sin(pitchFromDesign(hull, state))
   let sway = 0
   let depth = 0
   let canoe = 0
@@ -287,11 +287,13 @@ const crossFlowDrag = (
  * Forces of the water slices on the hull this step, at the body's present velocities, and everything the solve needs:
  * the entrained water's mass matrix, the impulse of a blade being turned, and per slot the levers the solved
  * accelerations are given back to the slices with. Updates every slice's water state but its reversible momentum,
- * which applySliceImpulses adds once the step's accelerations are known.
+ * which applySliceImpulses adds once the step's accelerations are known. The turning blade is at previousRudder at the
+ * step's start and at rudder at its end, rad.
  */
 export const lateralForces = (
   hull: PreparedHull,
   state: Float64Array,
+  previousRudder: number,
   rudder: number,
   dt: number,
   density: number,
@@ -307,7 +309,6 @@ export const lateralForces = (
   const r = state[BODY.yawRate] ?? 0
   const p = state[BODY.rollRate] ?? 0
   const roll = state[BODY.roll] ?? 0
-  const previousRudder = state[BODY.rudder] ?? 0
   // The blade turns about its heeled stock: its turning rate and u sin(angle) are blade-normal speeds, taken into the
   // horizontal measure by 1 / cos(heel).
   const axis = max(cos(roll), AXIS_COSINE_LIMIT)
@@ -565,9 +566,9 @@ export const lateralForces = (
  * Gives the slices under a hull at its start the sideways momentum of their entrained water at the start's motion
  * relative to the sea, as the impulse that brought the body to that motion from rest would have. A start moving
  * sideways with the water unloaded would hold its sections attached for as long as no water passes along them, which
- * at zero speed ahead is for ever. Reads the kinematics the start has sampled.
+ * at zero speed ahead is for ever. Reads the kinematics the start has sampled; rudder is the turning blade's angle, rad.
  */
-export const startSlices = (hull: PreparedHull, state: Float64Array): void => {
+export const startSlices = (hull: PreparedHull, state: Float64Array, rudder: number): void => {
   sliceSections(hull, state)
   const { sections, layout, workspace: ws } = hull
   const n = sections.stationCount
@@ -575,7 +576,7 @@ export const startSlices = (hull: PreparedHull, state: Float64Array): void => {
   const v = state[BODY.v] ?? 0
   const r = state[BODY.yawRate] ?? 0
   const p = state[BODY.rollRate] ?? 0
-  const blade = tan(state[BODY.rudder] ?? 0)
+  const blade = tan(rudder)
   const travel = state[layout.waterTravel] ?? 0
   const shift = shiftOf(travel, h)
   const first = travel - shift * h

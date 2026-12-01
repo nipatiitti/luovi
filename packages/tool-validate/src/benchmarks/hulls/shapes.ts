@@ -1,38 +1,58 @@
-// Shapes the hull benchmarks build in code rather than read from a file: the two sections the added mass solve is
-// checked on, the free fins of Whicker and Fehlner (1958) and a full ship form of KVLCC2's proportions.
+// The tank articles the hull benchmarks build in code (ADR 0016: exact geometry, not boats): the two sections the added
+// mass solve is checked on, the free fins of Whicker and Fehlner (1958) and a full ship form of KVLCC2's proportions,
+// each a contract hull block with the rigid body it is towed as. Body z 0 is each article's waterline, where its
+// flotation is drawn and where the benchmarks tow it.
 
+import type { HullBlock, HullStation, MassProperties } from '@luovi/core'
 import { cos, HALF_PI, PI, pow, sin } from '@luovi/core/math'
-import type { HullLines, HullStation, SectionPoint } from '@luovi/sim-world'
+
+/** A hull block and the rigid body it carries. */
+export interface TankArticle {
+  readonly block: HullBlock
+  readonly load: MassProperties
+}
 
 /** Points along a curved outline; the hull law resamples every outline to its own count. */
 const OUTLINE_POINTS = 24
 
-/** No wave-making drag: these shapes are towed captive for their side force, or have no curve to give. */
-const NO_WAVE_DRAG = (length: number): HullLines['waveDrag'] => ({
+/**
+ * No wave-making drag, drawn to float at body z 0: these articles are towed captive for their side force and have no
+ * table to give.
+ */
+const noWaveDrag = (length: number): HullBlock['waveDrag'] => ({
   length,
+  flotation: { z: 0, trim: 0 },
   froude: [0.05, 1],
   dragOverWeight: [0, 0],
-  source: 'None: a benchmark shape with no wave-making curve.',
+  src: 'None: a tank article towed captive, with no wave-making table.',
 })
 
-/** A prism of one section between two stations a length apart, its datum waterline through the section's middle. */
-const prism = (outline: readonly SectionPoint[], length: number): HullLines => ({
-  stations: [
-    { x: length / 2, outline },
-    { x: -length / 2, outline },
-  ],
-  blades: [],
+/** A unit mass at the origin with unit radii of gyration: a captive article's forces do not depend on it. */
+const UNIT_LOAD: MassProperties = {
   mass: 1,
-  centreOfGravity: [0, 0],
-  radiiOfGyration: { roll: 1, pitch: 1, yaw: 1 },
-  waveDrag: NO_WAVE_DRAG(length),
+  centre: [0, 0, 0],
+  inertia: { xx: 1, yy: 1, zz: 1, xy: 0, xz: 0, yz: 0 },
+}
+
+/** A prism of one section between two stations a length apart, its waterline through the section's middle. */
+const prism = (outline: HullStation['outline'], length: number, top: number): TankArticle => ({
+  block: {
+    stations: [
+      { x: length / 2, outline },
+      { x: -length / 2, outline },
+    ],
+    blades: [],
+    waveDrag: noWaveDrag(length),
+    deckHeight: top,
+  },
+  load: UNIT_LOAD,
 })
 
 /**
  * A vertical plate of draft T, a thousandth of it thick, reaching as far above the water as below so the table's middle
  * level is the waterline. Its sway added mass is (pi/2) T^2 per unit length and density.
  */
-export const plate = (draft: number): HullLines =>
+export const plate = (draft: number): TankArticle =>
   prism(
     [
       [0, -draft],
@@ -40,16 +60,17 @@ export const plate = (draft: number): HullLines =>
       [0.001 * draft, draft],
     ],
     1,
+    draft,
   )
 
 /** A circle of radius R centred on the waterline: half immersed, its sway and heave added masses are (pi/2) R^2. */
-export const circle = (radius: number): HullLines => {
-  const outline: SectionPoint[] = []
+export const circle = (radius: number): TankArticle => {
+  const outline: [number, number][] = []
   for (let k = 0; k <= 2 * OUTLINE_POINTS; k += 1) {
     const angle = -HALF_PI + (k / OUTLINE_POINTS) * HALF_PI
     outline.push([radius * cos(angle), radius * sin(angle)])
   }
-  return prism(outline, 1)
+  return prism(outline, 1, radius)
 }
 
 /** m: the stub of canoe body a fin hangs from, small against the fin so the fin is all the side force. */
@@ -81,8 +102,7 @@ const FIN_THICKNESS = 0.15
  */
 const FIN_EDGE_RADIUS = 0.02
 
-export interface Fin {
-  readonly lines: HullLines
+export interface Fin extends TankArticle {
   /** m^2, planform area: semispan times mean chord. */
   readonly area: number
   /** m, the fin's depth below the water. */
@@ -111,14 +131,13 @@ export const fin = (aspectRatio: number, meanChord: number): Fin => {
   const stations: HullStation[] = []
   for (let k = 0; k <= OUTLINE_POINTS; k += 1) stations.push(stub(quarter - (k / OUTLINE_POINTS) * root, span))
   return {
-    lines: {
+    block: {
       stations,
-      blades: [{ name: 'fin', lowerEdge, halfThickness, edgeRadius: FIN_EDGE_RADIUS * 2 * halfThickness }],
-      mass: 1,
-      centreOfGravity: [0, 0],
-      radiiOfGyration: { roll: 1, pitch: 1, yaw: 1 },
-      waveDrag: NO_WAVE_DRAG(root),
+      blades: [{ id: 'fin', lowerEdge, halfThickness, edgeRadius: FIN_EDGE_RADIUS * 2 * halfThickness }],
+      waveDrag: noWaveDrag(root),
+      deckHeight: span,
     },
+    load: UNIT_LOAD,
     area: span * meanChord,
     span,
   }
@@ -160,8 +179,8 @@ const STERN_DRAFT = 0.18
 const SHIP_FREEBOARD = 10
 const SHIP_STATIONS = 81
 
-const superellipse = (halfBreadth: number, draft: number, exponent: number): SectionPoint[] => {
-  const outline: SectionPoint[] = []
+const superellipse = (halfBreadth: number, draft: number, exponent: number): HullStation['outline'] => {
+  const outline: [number, number][] = []
   for (let k = 0; k <= OUTLINE_POINTS; k += 1) {
     const t = (k / OUTLINE_POINTS) * HALF_PI
     // The parametric superellipse: y = b cos(t)^(2/n), z = -d sin(t)^(2/n) runs from the waterline to the keel.
@@ -189,9 +208,12 @@ const runAt = (xi: number): readonly [number, number] => {
   return [1, MIDSHIP_EXPONENT]
 }
 
-/** The KVLCC2-like bare hull; the body origin is midships on the waterline, where the moments are taken. */
-export const kvlcc2Like = (): HullLines => {
-  const { length, beam, draft, block } = KVLCC2
+/**
+ * The KVLCC2-like bare hull, loaded to its block coefficient's displacement with radii of gyration of 0.4 of the beam
+ * and a quarter of the length; the body origin is midships on the waterline, where the moments are taken.
+ */
+export const kvlcc2Like = (): TankArticle => {
+  const { length, beam, draft, block: blockCoefficient } = KVLCC2
   const runStart = RUN[0]?.[0] ?? 1
   const stations: HullStation[] = []
   for (let k = 0; k < SHIP_STATIONS; k += 1) {
@@ -209,12 +231,15 @@ export const kvlcc2Like = (): HullLines => {
     }
     stations.push({ x: length / 2 - xi * length, outline: superellipse((breadth * beam) / 2, depth * draft, exponent) })
   }
+  const mass = 1025 * blockCoefficient * length * beam * draft
+  const roll = 0.4 * beam
+  const pitch = 0.25 * length
   return {
-    stations,
-    blades: [],
-    mass: 1025 * block * length * beam * draft,
-    centreOfGravity: [0, 0],
-    radiiOfGyration: { roll: 0.4 * beam, pitch: 0.25 * length, yaw: 0.25 * length },
-    waveDrag: NO_WAVE_DRAG(length),
+    block: { stations, blades: [], waveDrag: noWaveDrag(length), deckHeight: SHIP_FREEBOARD },
+    load: {
+      mass,
+      centre: [0, 0, 0],
+      inertia: { xx: mass * roll * roll, yy: mass * pitch * pitch, zz: mass * pitch * pitch, xy: 0, xz: 0, yz: 0 },
+    },
   }
 }

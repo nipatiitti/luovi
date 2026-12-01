@@ -10,17 +10,41 @@ import { BODY, SECTION, SECTION_STRIDE } from './types.ts'
  */
 export const HEEL_TANGENT_LIMIT = 1.4
 
+/**
+ * rad, bow down: the hull's pitch from the trim of the design flotation, the attitude its stations were drawn to float
+ * at. The slender-body terms (a section moving ahead along a pitched axis meets the water at u sin of this, and its
+ * vertical force leans fore and aft by it) read this angle, not the pitch of the drawing's own axis, so where a drawing
+ * puts its datum does not change a force: the reference model met trim this way, its lines drawn level at their load.
+ */
+export const pitchFromDesign = (hull: PreparedHull, state: Float64Array): number =>
+  (state[BODY.pitch] ?? 0) - hull.block.waveDrag.flotation.trim
+
+/** Water at rest with unit density and gravity: a start's water impulse comes out over density. */
+export const STILL_WATER: EnvironmentQuery = {
+  water: (_tick, _points, out) => {
+    out.fill(0)
+  },
+  wind: (_tick, _points, out) => {
+    out.fill(0)
+  },
+  depth: (_points, out) => {
+    out.fill(Infinity)
+  },
+  constants: { waterDensity: 1, waterKinematicViscosity: 1, airDensity: 1, gravity: 1 },
+}
+
 /** 1/s: what a difference between this tick's water and the previous tick's is divided by; zero at tick 0, which has no previous tick, so the difference is multiplied away. */
 const tickRate = (tick: number): number => (tick > 0 ? TICKS_PER_SECOND : 0)
 
 /**
  * Each station's datum point from the rigid body: its offset from the centre of gravity in levelled axes and its world
  * position, which is also where the sea is first asked. The body rotates from levelled axes by pitch about y, then roll
- * about x; levelled axes turn with yaw only.
+ * about x; levelled axes turn with yaw only. A centre off the centreplane puts every datum point beside it, so the
+ * buoyancy's lever about it carries the weight's heeling moment.
  */
 const placeDatumPoints = (hull: PreparedHull, state: Float64Array): void => {
   const { sections, workspace: ws } = hull
-  const [xG, zG] = hull.lines.centreOfGravity
+  const [xG, yG, zG] = hull.load.centre
   const roll = state[BODY.roll] ?? 0
   const pitch = state[BODY.pitch] ?? 0
   const yaw = state[BODY.yaw] ?? 0
@@ -36,10 +60,12 @@ const placeDatumPoints = (hull: PreparedHull, state: Float64Array): void => {
   const { points } = ws
   for (let i = 0; i < sections.stationCount; i += 1) {
     const bx = (sections.x[i] ?? 0) - xG
+    const by = -yG
     const bz = -zG
-    const dx = bx * cp + bz * cr * sp
-    const dy = -bz * sr
-    const dz = -bx * sp + bz * cr * cp
+    const rolledZ = by * sr + bz * cr
+    const dx = bx * cp + rolledZ * sp
+    const dy = by * cr - bz * sr
+    const dz = -bx * sp + rolledZ * cp
     ws.dx[i] = dx
     ws.dy[i] = dy
     ws.dz[i] = dz
@@ -135,7 +161,7 @@ const relativeMotion = (hull: PreparedHull, state: Float64Array, tick: number): 
   const cy = cos(yaw)
   const w = state[BODY.w] ?? 0
   const pitchRate = state[BODY.pitchRate] ?? 0
-  const forward = (state[BODY.u] ?? 0) * sin(state[BODY.pitch] ?? 0)
+  const forward = (state[BODY.u] ?? 0) * sin(pitchFromDesign(hull, state))
   const rate = tickRate(tick)
   for (let i = 0; i < n; i += 1) {
     const s = i * SECTION_STRIDE

@@ -3,17 +3,29 @@
 // bare canoe body's side force growing with leeway against Geldermans' tank.
 
 import { abs, sqrt } from '@luovi/core/math'
-import { createHull, READOUT } from '@luovi/sim-world'
+import { hboatReference, ships } from '@luovi/data'
+import { createHull, READOUT, restAttitude } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { DEGREE, defaultConstants, flatWater, TANK_WATER, tow, towedAt, trackForces } from './hull-rigs.ts'
-import { delftHulls, hboat } from './hulls/lines.ts'
+import {
+  DEGREE,
+  defaultConstants,
+  DELFT_HULLS,
+  flatWater,
+  shipHull,
+  TANK_WATER,
+  tankWaterline,
+  tow,
+  TOWED,
+  towedAt,
+  trackForces,
+} from './hull-rigs.ts'
 
 /** Waterline lengths of tow before the average, and over it: the water under the hull is replaced four times first. */
 const SETTLE_LENGTHS = 4
 const AVERAGE_LENGTHS = 1
 
 const RUNS_PER_HULL = 3
-const HULLS = ['sys6', 'sys20', 'sys33'] as const
+const HULLS = DELFT_HULLS.map((hull) => hull.name)
 
 /** Geldermans 2018 towed her bare canoe body at this Froude number and these leeways (fig. 4.5). */
 const BARE_FROUDE = 0.26
@@ -24,13 +36,15 @@ const measure = (harness: Harness): Measurement => {
   const logs: Record<string, number | string> = {}
   // The tank's fresh water; the coefficient is formed on the same density, so it only sets the friction.
   const tank = flatWater({ ...defaultConstants(harness), ...TANK_WATER })
-  for (const hull of delftHulls()) {
-    const prepared = createHull(hull.lines)
+  for (const { name, ship, reference } of DELFT_HULLS) {
+    const prepared = shipHull(ship, TOWED)
+    // The tank tows its model level on the design waterline, body z 0 of these lines.
+    const waterline = tankWaterline(prepared)
     let sum = 0
-    hull.runs.forEach((run, i) => {
-      const crossing = hull.waterlineLength / run.speed
+    reference.runs.forEach((run, i) => {
+      const crossing = reference.waterlineLength / run.speed
       const leeway = run.leewayDegrees * DEGREE
-      const readout = tow(prepared, towedAt(run.speed, leeway, 0, hull.lines.centreOfGravity[1]), {
+      const readout = tow(prepared, towedAt(run.speed, leeway, 0, waterline.height, waterline.pitch), {
         environment: tank,
         settle: SETTLE_LENGTHS * crossing,
         average: AVERAGE_LENGTHS * crossing,
@@ -39,8 +53,9 @@ const measure = (harness: Harness): Measurement => {
       // first version took it square to the centreplane, about 1 percent apart.
       const side = abs(trackForces(readout, leeway).side)
       const coefficient =
-        side / (0.5 * TANK_WATER.waterDensity * run.speed * run.speed * hull.waterlineLength * hull.maximumDraft)
-      const id = `${hull.name}.run${String(i + 1)}`
+        side /
+        (0.5 * TANK_WATER.waterDensity * run.speed * run.speed * reference.waterlineLength * reference.maximumDraft)
+      const id = `${name}.run${String(i + 1)}`
       sum += coefficient / run.sideForceCoefficient
       values[id] = coefficient / run.sideForceCoefficient
       logs[`${id}.froude`] = run.froude
@@ -50,20 +65,23 @@ const measure = (harness: Harness): Measurement => {
       logs[`${id}.rudderShare`] =
         (readout[READOUT.rudderSide] ?? 0) / ((readout[READOUT.hullSide] ?? 0) + (readout[READOUT.rudderSide] ?? 0))
     })
-    values[`${hull.name}.mean`] = sum / hull.runs.length
+    values[`${name}.mean`] = sum / reference.runs.length
   }
 
   // The H-boat's canoe body with no keel, skeg or rudder: her lines stand in for Geldermans' hull, whose lines are not
-  // published, so what is compared is how the force grows with leeway, not the force itself.
+  // published, so what is compared is how the force grows with leeway, not the force itself. It is towed at the whole
+  // boat's rest attitude, on her own waterline.
   const water = flatWater(defaultConstants(harness))
-  const boat = hboat()
-  const bare = createHull({ ...boat.sailing, blades: [] })
-  const length = boat.reference.waterlineLength
+  const { sailing } = hboatReference
+  const whole = shipHull(ships.hboat, sailing.loadCondition)
+  const rest = restAttitude(whole, water.constants)
+  const bare = createHull({ ...ships.hboat.hull, blades: [] }, whole.load)
+  const length = sailing.waterlineLength
   const speed = BARE_FROUDE * sqrt(water.constants.gravity * length)
   const crossing = length / speed
   const bareSide = BARE_LEEWAYS.map((degrees) => {
     const leeway = degrees * DEGREE
-    const readout = tow(bare, towedAt(speed, leeway, 0, boat.sailing.centreOfGravity[1]), {
+    const readout = tow(bare, towedAt(speed, leeway, 0, rest.height, rest.pitch), {
       environment: water,
       settle: SETTLE_LENGTHS * crossing,
       average: AVERAGE_LENGTHS * crossing,

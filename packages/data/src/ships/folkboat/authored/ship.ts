@@ -3,8 +3,8 @@ import { balticWater } from '../../../shared/water.ts'
 
 // The International Folkboat as the unified physics session's reference model defines her (boats_def.mjs,
 // gen_hulls.mjs): waterline length, beam, draft and mass from the class (GOB), every other dimension estimated. Her
-// lines are that model's, in its own frame, the only one they have: x aft from the waterline's bow end, y to port, z up
-// from the waterline. She has no rig here.
+// lines are that model's, in its own frame, the only one they have: x forward from the waterline's bow end (so
+// negative aft of it), y to port, z up from the waterline. She has no rig here.
 
 export const ship: AuthoredShip = {
   sources: [
@@ -14,7 +14,7 @@ export const ship: AuthoredShip = {
   hull: {
     form: {
       kind: 'stations',
-      src: "Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x aft from the waterline's bow end and z from the waterline",
+      src: "Estimate: the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs); elliptical canoe sections over the 6.03 m waterline (GOB 19.78 ft), no overhangs, half beam 0.93 at the waterline and depth for a canoe body of 1.95 m^3, widening to the 2.25 m beam (GOB 7.38 ft) at a 0.7 m freeboard. Frame: the model's own, x forward from the waterline's bow end, negative aft of it, and z from the waterline",
       stations: [
         {
           x: 0,
