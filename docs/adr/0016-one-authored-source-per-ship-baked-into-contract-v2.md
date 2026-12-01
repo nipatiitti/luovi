@@ -76,3 +76,4 @@ Decided by the owner on 2026-12-01 for ticket [#56](https://github.com/nipatiitt
 Limits added:
 
 - Ships do not affect one another. There is no blanketing, wake or collision between ships of one scenario; each is stepped in the environment alone.
+- Open: the rest attitude does not carry the rig's weight. `restAttitude` floats the load condition's rigid body alone, so a ship whose rig carries weight starts high and settles, against ADR 0010's "no run begins with a settle transient". On the H-boat's certificate load with her jib the 15 kg of boom, sails and sheets start her 2.2 mm high and 0.02 degrees by the stern, and her trim moves 0.0502 degrees in the first 30 s, so `ship.rest` bounds its trim change at 0.1 degrees where nothing aboard would see 0.05. The rest solve is to take the rig's weight once the defect hunt in `sim-hull` ends; the bound then returns to 0.05 degrees.

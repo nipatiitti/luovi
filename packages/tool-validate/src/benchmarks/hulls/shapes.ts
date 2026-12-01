@@ -16,15 +16,15 @@ export interface TankArticle {
 const OUTLINE_POINTS = 24
 
 /**
- * No wave-making drag, drawn to float at body z 0: these articles are towed captive for their side force and have no
- * table to give.
+ * A wave drag table of zeros, drawn to float at body z 0, its source saying why it is zero for this article. The
+ * flotation and the length still count: the law reads its design attitude and the friction's length from them.
  */
-const noWaveDrag = (length: number): HullBlock['waveDrag'] => ({
+const zeroWaveDrag = (length: number, src: string): HullBlock['waveDrag'] => ({
   length,
   flotation: { z: 0, trim: 0 },
   froude: [0.05, 1],
   dragOverWeight: [0, 0],
-  src: 'None: a tank article towed captive, with no wave-making table.',
+  src,
 })
 
 /** A unit mass at the origin with unit radii of gyration: a captive article's forces do not depend on it. */
@@ -35,14 +35,14 @@ const UNIT_LOAD: MassProperties = {
 }
 
 /** A prism of one section between two stations a length apart, its waterline through the section's middle. */
-const prism = (outline: HullStation['outline'], length: number, top: number): TankArticle => ({
+const prism = (outline: HullStation['outline'], length: number, top: number, waveSrc: string): TankArticle => ({
   block: {
     stations: [
       { x: length / 2, outline },
       { x: -length / 2, outline },
     ],
     blades: [],
-    waveDrag: noWaveDrag(length),
+    waveDrag: zeroWaveDrag(length, waveSrc),
     deckHeight: top,
   },
   load: UNIT_LOAD,
@@ -61,6 +61,7 @@ export const plate = (draft: number): TankArticle =>
     ],
     1,
     draft,
+    'Zero at every speed: a flat plate truly displaces nothing and makes no waves; its thousandth of its draft in thickness is there for the section solve alone.',
   )
 
 /** A circle of radius R centred on the waterline: half immersed, its sway and heave added masses are (pi/2) R^2. */
@@ -70,7 +71,12 @@ export const circle = (radius: number): TankArticle => {
     const angle = -HALF_PI + (k / OUTLINE_POINTS) * HALF_PI
     outline.push([radius * cos(angle), radius * sin(angle)])
   }
-  return prism(outline, 1, radius)
+  return prism(
+    outline,
+    1,
+    radius,
+    'Not computed: this article is sampled for its sections, their added masses and immersed area alone, and no wave drag enters them.',
+  )
 }
 
 /** m: the stub of canoe body a fin hangs from, small against the fin so the fin is all the side force. */
@@ -134,7 +140,10 @@ export const fin = (aspectRatio: number, meanChord: number): Fin => {
     block: {
       stations,
       blades: [{ id: 'fin', lowerEdge, halfThickness, edgeRadius: FIN_EDGE_RADIUS * 2 * halfThickness }],
-      waveDrag: noWaveDrag(root),
+      waveDrag: zeroWaveDrag(
+        root,
+        "Zero at every speed: the table is the canoe body's alone (ADR 0016), and this article's canoe body is a stub 4 mm wide and 2 mm deep that truly displaces nothing and makes no waves. The fin's own waves are outside the table, as every blade's are.",
+      ),
       deckHeight: span,
     },
     load: UNIT_LOAD,
@@ -235,7 +244,15 @@ export const kvlcc2Like = (): TankArticle => {
   const roll = 0.4 * beam
   const pitch = 0.25 * length
   return {
-    block: { stations, blades: [], waveDrag: noWaveDrag(length), deckHeight: SHIP_FREEBOARD },
+    block: {
+      stations,
+      blades: [],
+      waveDrag: zeroWaveDrag(
+        length,
+        "Not computed: this article is towed captive upright and only its side force and yaw moment are read. Wave drag enters neither: the yaw moment takes it only through the immersed volume's lateral centre, which an upright symmetric hull holds on the centreplane.",
+      ),
+      deckHeight: SHIP_FREEBOARD,
+    },
     load: {
       mass,
       centre: [0, 0, 0],
