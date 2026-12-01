@@ -20,30 +20,16 @@ import {
   tunnelConstants,
   type TunnelConstants,
 } from './rigs/run.ts'
+import { cutArea } from './rigs/area.ts'
 
 const DEGREE = PI / 180
 const WIND = 6
 const SETTLE = 30
-/** m^2: the mainsail as cut. */
-const MAIN_AREA = 14.2
 
 const hboat = ships.hboat
 const rig = composeRig(hboat.rig, ['spinnaker'])
-
-/** m^2: the spinnaker as cut, its girth over its height times the length of its luffs. */
-const spinnakerArea = (): number => {
-  const sail = rig.sails.find((candidate) => candidate.id === 'spinnaker')
-  if (sail?.edgeA.attach !== 'free') throw new Error('The H-boat has no spinnaker on free luffs')
-  const cut = [...sail.girths].sort((p, q) => p.at - q.at)
-  let girthOverHeight = 0
-  for (let i = 1; i < cut.length; i += 1) {
-    const low = cut[i - 1]
-    const high = cut[i]
-    if (low !== undefined && high !== undefined)
-      girthOverHeight += (high.at - low.at) * 0.5 * (low.length + high.length)
-  }
-  return girthOverHeight * sail.edgeA.length
-}
+/** m^2: main and spinnaker as cut, the area the coefficients are taken on. */
+const sailArea = cutArea(rig, 'main') + cutArea(rig, 'spinnaker')
 
 /** The trim for a wind `degrees` off the bow: the pole's angle off the bow, held level, and the sheets in m. */
 interface Trim {
@@ -103,7 +89,7 @@ const sail = (air: TunnelConstants, trim: Trim): MeanLoad => {
 const size = (load: MeanLoad): number => sqrt(load.force[0] * load.force[0] + load.force[1] * load.force[1])
 
 const gates: readonly Gate[] = [
-  // Drive of main and spinnaker on their cut area, reaching: a force coefficient near 1 pointing mostly forward.
+  // Drive of main and spinnaker on their area as cut, reaching: a force coefficient near 1 pointing mostly forward.
   { id: 'drive-coefficient-reaching', unit: '1', kind: 'band', min: 0.8, max: 1.6 },
   { id: 'force-coefficient-reaching', unit: '1', kind: 'band', min: 0.9, max: 1.9 },
   // A spinnaker that is drawing stands where it is; its pull pulses by about a tenth as the upper luff breathes.
@@ -118,8 +104,7 @@ const gates: readonly Gate[] = [
 ]
 
 const measure = (air: TunnelConstants): Measurement => {
-  const area = MAIN_AREA + spinnakerArea()
-  const pressure = 0.5 * air.airDensity * WIND * WIND * area
+  const pressure = 0.5 * air.airDensity * WIND * WIND * sailArea
   const drawing = sail(air, { ...REACHING, spinnakerSheet: 4 })
   const stalled = sail(air, { ...REACHING, spinnakerSheet: 3 })
   const curled = sail(air, { ...REACHING, spinnakerSheet: 6 })
@@ -134,7 +119,7 @@ const measure = (air: TunnelConstants): Measurement => {
       'drive-coefficient-running': running.force[0] / pressure,
     },
     logs: {
-      'sail-area': area,
+      'sail-area': sailArea,
       'drive-reaching': drawing.force[0],
       'side-force-reaching': drawing.force[1],
       'shake-eased-too-far': curled.spread / size(curled),
