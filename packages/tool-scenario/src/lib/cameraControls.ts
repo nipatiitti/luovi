@@ -1,21 +1,30 @@
 import { type Camera, cameraPose, clampPitch, NEAR_PLANE, type Vec3 } from '@luovi/render-scene'
 
-// Pointer and keyboard input for the two cameras. Units are UI feel, not physics: radians per pixel of drag, the
-// fraction of the orbit distance per wheel notch, and metres per second of free flight.
+// Pointer and keyboard input for the two cameras, and the orbit's target following a ship. Units are UI feel, not
+// physics: radians per pixel of drag, the fraction of the orbit distance per wheel notch, metres per second of free
+// flight, and the seconds the orbit's target takes to close on a ship it starts following.
 const RADIANS_PER_PIXEL = 0.005
 const ZOOM_PER_WHEEL_UNIT = 0.001
 const ORBIT_DISTANCE = { min: 2, max: 20000 }
 const FLIGHT_SPEED = 20
 const FLIGHT_BOOST = 10
+const FOLLOW_SECONDS = 0.5
+
+/** The panel's view choice: an orbit whose target follows a ship, an orbit about a fixed point, or free flight. */
+export type CameraView = 'follow' | 'orbit' | 'free'
 
 export interface CameraControls {
   readonly camera: Camera
-  /** Switches mode keeping the eye and view direction where they are. */
-  setMode(mode: Camera['mode']): void
-  /** Replaces the camera outright, as a named view of `pnpm shots` does. */
-  set(camera: Camera): void
-  /** Advances free flight by held keys; call once per frame. */
-  update(seconds: number): void
+  readonly view: CameraView
+  /** Switches the view keeping the eye and view direction where they are; an orbit keeps its last target. */
+  setView(view: CameraView): void
+  /** Replaces the camera and view outright, as a named view of `pnpm shots` does. */
+  set(camera: Camera, view: CameraView): void
+  /**
+   * Advances free flight by held keys and a following orbit's target toward `followed` (world m), the ship's position
+   * in the newest slot; call once per frame.
+   */
+  update(seconds: number, followed: Vec3 | undefined): void
   detach(): void
 }
 
@@ -31,21 +40,35 @@ const toFree = (camera: Camera): Camera => {
   return { mode: 'free', position: cameraPose(camera).eye, yaw: camera.yaw, pitch: camera.pitch }
 }
 
-const toOrbit = (camera: Camera): Camera => {
+/** The orbit about `target` whose eye is where the free camera's is. */
+const toOrbit = (camera: Camera, target: Vec3): Camera => {
   if (camera.mode === 'orbit') return camera
-  const [x, y, z] = camera.position
-  const distance = clampOrbitDistance(Math.hypot(x, y, z))
-  // The orbit looks at the origin, so its view direction is the eye's direction reversed.
+  const x = camera.position[0] - target[0]
+  const y = camera.position[1] - target[1]
+  const z = camera.position[2] - target[2]
+  const reach = Math.max(Math.hypot(x, y, z), NEAR_PLANE)
+  // The orbit looks at its target, so its view direction is the eye's direction from the target reversed.
   return {
     mode: 'orbit',
-    distance,
+    target,
+    distance: clampOrbitDistance(reach),
     yaw: Math.atan2(-y, -x),
-    pitch: clampOrbitPitch(Math.asin(-z / Math.hypot(x, y, z))),
+    pitch: clampOrbitPitch(Math.asin(-z / reach)),
   }
 }
 
-export const attachCameraControls = (element: HTMLElement, initial: Camera): CameraControls => {
+export const attachCameraControls = (
+  element: HTMLElement,
+  initial: Camera,
+  initialView: CameraView,
+): CameraControls => {
   let camera = initial
+  let view = initialView
+  // The orbit's target, kept through free flight so an orbit chosen again swings about the same point.
+  let target: Vec3 = initial.mode === 'orbit' ? initial.target : [0, 0, 0]
+  // The followed position of the frame before, so the target moves with the ship and only closes the gap it started
+  // with; undefined until a frame has followed.
+  let lastFollowed: Vec3 | undefined
   const held = new Set<string>()
   // The last pointer position of a drag in progress; movementX is unreliable across browsers and synthetic input.
   let drag: { x: number; y: number } | undefined
@@ -103,17 +126,41 @@ export const attachCameraControls = (element: HTMLElement, initial: Camera): Cam
   const axis = (positive: string, negative: string): number =>
     (held.has(positive) ? 1 : 0) - (held.has(negative) ? 1 : 0)
 
+  /** Moves a following orbit's target with the ship and closes what is left of the gap over FOLLOW_SECONDS. */
+  const follow = (seconds: number, followed: Vec3 | undefined): void => {
+    const previous = lastFollowed
+    lastFollowed = view === 'follow' ? followed : undefined
+    if (camera.mode !== 'orbit' || lastFollowed === undefined) return
+    const [fx, fy] = lastFollowed
+    const moved = previous === undefined ? [0, 0] : [fx - previous[0], fy - previous[1]]
+    const close = 1 - Math.exp(-seconds / FOLLOW_SECONDS)
+    const x = camera.target[0] + (moved[0] ?? 0)
+    const y = camera.target[1] + (moved[1] ?? 0)
+    // Only across the water: following the ship's heave would bob the whole view on every wave.
+    target = [x + (fx - x) * close, y + (fy - y) * close, camera.target[2]]
+    camera = { ...camera, target }
+  }
+
   return {
     get camera() {
       return camera
     },
-    setMode: (mode) => {
-      camera = mode === 'free' ? toFree(camera) : toOrbit(camera)
+    get view() {
+      return view
     },
-    set: (next) => {
+    setView: (next) => {
+      view = next
+      if (camera.mode === 'orbit') target = camera.target
+      camera = next === 'free' ? toFree(camera) : toOrbit(camera, target)
+    },
+    set: (next, nextView) => {
       camera = next
+      view = nextView
+      lastFollowed = undefined
+      if (next.mode === 'orbit') target = next.target
     },
-    update: (seconds) => {
+    update: (seconds, followed) => {
+      follow(seconds, followed)
       if (camera.mode !== 'free') return
       const forward = axis('KeyW', 'KeyS')
       const right = axis('KeyD', 'KeyA')

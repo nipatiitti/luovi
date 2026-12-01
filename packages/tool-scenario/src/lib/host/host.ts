@@ -17,6 +17,9 @@ export interface Frame {
   readonly hash: number
   /** The slot copy: state, derived, then probe heights, per the loaded slot layout. */
   readonly slot: Float64Array
+  /** The copy's state and derived regions, which the layout's offsets index. */
+  readonly state: Float64Array
+  readonly derived: Float64Array
   /** xyz per probe point, the height from the slot; reused across frames. */
   readonly markers: Float32Array<ArrayBuffer>
 }
@@ -60,8 +63,8 @@ export const startHost = (events: HostEvents): Host => {
     const message = event.data
     switch (message.kind) {
       case 'loaded': {
-        const { buffer, layout, slot, probe, sea, effectiveScenario, definitionHashes } = message
-        const loaded: Loaded = { layout, slot, probe, sea, effectiveScenario, definitionHashes }
+        const { buffer, layout, slot, probe, sea, effectiveScenario, ships } = message
+        const loaded: Loaded = { layout, slot, probe, sea, effectiveScenario, ships }
         reading = {
           loaded,
           reader: slotReader(buffer, loaded.slot),
@@ -115,6 +118,8 @@ export const startHost = (events: HostEvents): Host => {
         tick: copy[STATE_HEADER.tick] ?? 0,
         hash: hashState(copy.subarray(0, slot.stateLength)),
         slot: copy,
+        state: copy.subarray(0, slot.stateLength),
+        derived: copy.subarray(slot.derivedOffset, slot.derivedOffset + slot.derivedLength),
         markers,
       }
     },
