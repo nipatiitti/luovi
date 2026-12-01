@@ -92,8 +92,8 @@ export const EnvironmentSchema = v.strictObject({
 })
 
 export const SettingsSchema = v.strictObject({
-  /** Strips of cloth per sail from foot to head (ADR 0015). */
-  sailStrips: v.optional(integerAtLeast(2), 6),
+  /** Strips of cloth per sail from foot to head; 8 is where the H-boat's sail loads settle (ADR 0015, Open). */
+  sailStrips: v.optional(integerAtLeast(2), 8),
   /** Equal solver steps a tick is divided into for the rig. */
   rigSubsteps: v.optional(integerAtLeast(1), 16),
 })
