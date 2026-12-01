@@ -78,11 +78,11 @@ export const whitecaps: WhitecapTable = {
     src: 'Sutherland and Melville 2015, J. Phys. Oceanogr. 45, section 3: the approximate lower limit of air-entraining breakers is c = 2 m/s, a 2.55 m deep-water wave',
   },
   onsetSteepness: {
-    value: 0.21,
-    src: `Estimate: set so the bright foam seen straight down from 100 m covers about the total of ${brumer2017} on the 12 m/s and 27 m/s reference seas (1.20% against 1.36% and 6.1% against 5.5%, one frame each, counted on the spectrum with the measured equilibrium range)`,
+    value: 0.17,
+    src: `Estimate, not yet seen on a GPU: re-fitted without pictures when the short waves took Banner 1990's level (ADR 0011, 2026-12-01 amendment). A CPU reconstruction of the rollers and their trails gives 1.5% and 3.4% cover on the 12 m/s and 27 m/s reference seas, against 1.4% and 4.2% from the same reconstruction at the earlier 0.21 on the earlier spectrum, whose pictures counted 1.20% and 6.1% against the 1.36% and 5.5% of ${brumer2017}`,
   },
   fullSteepness: {
-    value: 0.26,
+    value: 0.22,
     src: 'Estimate: the width of the ramp from onset, set by eye so a breaking group has a soft edge',
   },
   pointOverGroup: {

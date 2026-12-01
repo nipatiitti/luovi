@@ -87,3 +87,11 @@ Open questions:
 - Reported: the four-sample sky reflection is 13 to 22% low within a degree of the horizon, which from a 2 m eye is everything beyond about 115 m. The ring morph blends both a component's weight and its unresolved variance linearly, though the variance a vertex carries goes as the weight squared, so up to a quarter of that component's slope variance is missing halfway through a morph.
 - Hull foam is switched off with the breaking foam on flat water, so a calm harbour or a polar run would show no stamp when stamps arrive.
 - Nothing is drawn around a hull today. For the slices that add it, the review proposes: the wake drawn from the same wave amplitude function the hull's wave drag is baked from, so its energy matches the drag by construction (an H-boat stays in the Kelvin regime at every displacement speed); and rudder ventilation after Harwood, Young and Ceccio 2016, which for a rudder under a hull needs both stall and an air path, is marginal at hull speed, and stays ventilated until the helm is eased. Those belong to the hull's ADR when it is written.
+
+## Amendment, 2026-12-01: onset on the lowered short waves
+
+Follows ADR 0005's amendment of the same date, and like it has not been seen on a GPU. It replaces the ocean update amendment's onset value; the rest stands.
+
+- The onset steepness is 0.17, from 0.21, and the full steepness 0.22, the same ramp. The short waves lost 1.4 to 2 times their energy, and the cover moves as about the ninth power of their level: at 0.21 the new sea would spill about a quarter of the foam on the gulf and the storm.
+- It was fitted without pictures, on a CPU reconstruction of the roller and trail code that landed within 1.5 times the earlier pixel counts. At 0.17 the reconstruction gives 0.54%, 0.58%, 1.52% and 3.36% cover on the four reference seas, against 0.15%, 0.26%, 1.43% and 4.23% at 0.21 on the earlier spectrum, and against Brumer et al. 2017's 0.49%, 0.31%, 1.36% and 5.5%. The gulf is held, the storm loses a fifth, and the two summer seas gain two to four times, toward the law they undershot.
+- Banner's level does not grow with the wind, so the cover now grows with the wind more slowly than Brumer's law: by the reconstruction 2.6 times from 7 to 12 m/s where the law has 4.3. The onset stays a flagged estimate and the owner's eye decides it.
