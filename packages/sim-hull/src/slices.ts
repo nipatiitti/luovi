@@ -341,10 +341,14 @@ export const lateralForces = (
     const entrained = cell(ws.entrainedIntegral, s1, h, n) * release
     const depth = cell(ws.depthIntegral, sm, h, n)
     const sharpness = cell(hull.sharpnessIntegral, sm, h, n)
-    const turning = cell(hull.turningIntegral, sm, h, n)
     // The slice's loading is relaxed toward the section it is under at the end of the step, so that is where its force
     // acts and where its sideways speed is read: with the lever taken at the middle of the step the yaw moment of a
     // steady tow moved by 5 percent between a tick and a sixteenth of one, half a step's travel times the side force.
+    // The turned share is that same section's, read where its area is. Read half a step ahead, it put the blade's angle
+    // on another section's water across a blade's leading and trailing edges, where the share changes by a tenth in two
+    // centimetres: a steady turn's side force was 4 percent low and its turning moment 78 N m off at a tick against a
+    // sixteenth of one.
+    const turning = cell(hull.turningIntegral, s1, h, n)
     const arm = at(ws.dx, 1, 0, s1, h, n)
     const height = at(ws.lever, 1, 0, sm, h, n)
     const rollLever = -height
@@ -361,7 +365,7 @@ export const lateralForces = (
     const side = v + r * arm - p * height - at(ws.orbitalSide, 1, 0, sm, h, n)
     // A heeled blade's normal leans over, so it also meets the water's vertical motion relative to the section.
     const heeled = at(ws.rise, 1, 0, sm, h, n) * tph * (1 - canoeShare)
-    const hingeLever = turning > 0 ? at(hull.turningIntegral, 1, 0, sm, h, n) : 0
+    const hingeLever = turning > 0 ? at(hull.turningIntegral, 1, 0, s1, h, n) : 0
     // The section's speed through still water normal to its surface, and along it.
     const wNormal = (u * snO) / axis + (side + camber + heeled) * cO + turnRate * hingeLever
     const ut = u * cO - side * snO
