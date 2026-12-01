@@ -92,7 +92,7 @@ export const sumMasses = (parts: readonly MassProperties[]): MassProperties => {
  * a spar that does not bend keeps none.
  */
 export const flexTipMass = (spar: Spar): number =>
-  spar.flex === undefined ? 0 : ((1 - spar.flex.support) * spar.mass) / 3
+  spar.flex === undefined ? 0 : ((1 - spar.flex.support) * spar.mass.value) / 3
 
 /** A spar no force on the rig can move, with its ends where the rig holds them at rest. */
 export interface FixedSpar {
@@ -189,6 +189,6 @@ export const fixedSpars = (rig: RigDefinition): readonly FixedSpar[] => {
     const held = ends(spar)
     return held === null
       ? []
-      : [{ id: spar.id, mass: spar.mass, tipMass: flexTipMass(spar), heel: held[0], tip: held[1] }]
+      : [{ id: spar.id, mass: spar.mass.value, tipMass: flexTipMass(spar), heel: held[0], tip: held[1] }]
   })
 }

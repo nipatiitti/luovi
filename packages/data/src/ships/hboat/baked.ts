@@ -15,6 +15,7 @@ export const ship = {
         "value": 2.0944,
       },
       "rest": 0,
+      "src": "Estimate: the class does not limit the tiller (CR2022 3.4.6); an H-boat tiller goes to 50 or 60 degrees either way, as the owner sails her, and rests amidships",
     },
     {
       "from": [-1.2167, 1.2173, 0.78],
@@ -28,6 +29,7 @@ export const ship = {
         "value": 0.5,
       },
       "rest": 0.5,
+      "src": "The whole way from rail to rail; at rest the middle, which puts the crew at its item centre",
       "to": [-1.2167, -1.2173, 0.78],
     },
   ],
@@ -1245,7 +1247,7 @@ export const ship = {
         "stemSections": 4,
       },
     },
-    "sourceHash": 2216434613,
+    "sourceHash": 3824011745,
     "sources": [
       {
         "id": "A.1.1",
@@ -1377,6 +1379,7 @@ export const ship = {
             "value": 1,
           },
           "rest": 0.9,
+          "src": "Estimate: 0.18 m inside the span the tackle near two-blocked, out to 4 m past the 3.9 m span with the boom out square to the hull, and at rest sheeted 3 cm inside the span",
         },
         {
           "id": "traveller",
@@ -1388,6 +1391,7 @@ export const ship = {
             "value": 1,
           },
           "rest": 0.5,
+          "src": "Estimate: the whole of the class model track, and at rest the car centred under the boom",
         },
         {
           "id": "vang",
@@ -1399,6 +1403,7 @@ export const ship = {
             "value": 0.1,
           },
           "rest": 1.2,
+          "src": "Estimate: hard on 4 cm inside the span, let off 0.63 m past it, and at rest 0.23 m slack so the boom lifts freely",
         },
         {
           "id": "outhaul",
@@ -1410,6 +1415,7 @@ export const ship = {
             "value": 0.5,
           },
           "rest": 0.7,
+          "src": "The whole slide, 200 mm inside the black band to the band (CR2022 3.5.3.2); at rest the clew 6 cm in (Estimate: a little fuller than the light-air 3 cm of North, which a tuning sets)",
         },
         {
           "id": "backstay",
@@ -1421,6 +1427,7 @@ export const ship = {
             "value": 0.05,
           },
           "rest": 10.49,
+          "src": "Estimate: at rest just taut on the span, hard on 0.24 m inside it (3.8 m of tail on the 16:1 cascade Fritz rigs), let off 6 cm slack",
         },
       ],
       "lines": [
@@ -1510,7 +1517,10 @@ export const ship = {
         {
           "id": "boomEnd",
           "kind": "free",
-          "mass": 0,
+          "mass": {
+            "src": "The end fitting is in the boom mass",
+            "value": 0,
+          },
           "position": [-2.142051063829787, 0, 1.332342021276596],
         },
         {
@@ -1589,7 +1599,10 @@ export const ship = {
           "edgeB": {
             "attach": "free",
             "length": 9.19,
-            "linearMass": 0.05,
+            "linearMass": {
+              "src": "Estimate: the leech tabling, two more layers of the 270 g/m^2 cloth about 0.09 m wide, with its tape",
+              "value": 0.05,
+            },
             "stiffness": {
               "src": "Estimate: the leech tabling and the cloth beside it, as a band 0.3 m wide of 1e6 N/m",
               "value": 300000,
@@ -1632,7 +1645,10 @@ export const ship = {
       ],
       "spars": [
         {
-          "diameter": 0.08,
+          "diameter": {
+            "src": "ORC2020 DiaT: the section is 80 mm athwartships, the width a wind from ahead meets; fore and aft it is 116 (DiaL)",
+            "value": 0.08,
+          },
           "flex": {
             "stiffness": {
               "src": "Estimate: fore-and-aft second moment 1.3e-6 m^4, scaled from the Selden C116 section by the class model (no class profile is published), of aluminium at 70 GPa",
@@ -1642,14 +1658,23 @@ export const ship = {
           },
           "heel": "mastHeel",
           "id": "mast",
-          "mass": 21.62,
+          "mass": {
+            "src": "Estimate: 9.4 m (A.3.2) of extrusion at 2.30 kg/m, the class model figure over the 2.20 kg/m minimum of CR2022 3.5.2.5 (Selden C116 2.26)",
+            "value": 21.62,
+          },
           "tip": "mastHead",
         },
         {
-          "diameter": 0.09,
+          "diameter": {
+            "src": "CR2022 3.5.3.1: the boom is 90 +/- 15 mm deep, the class model takes 90; its depth is the width a wind across it meets",
+            "value": 0.09,
+          },
           "heel": "gooseneck",
           "id": "boom",
-          "mass": 5.6,
+          "mass": {
+            "src": "Estimate: the class model 3.1 m at 1.4 kg/m with 1.3 kg of fittings, over the 1.25 kg/m minimum of CR2022 3.5.3.1",
+            "value": 5.6,
+          },
           "tip": "boomEnd",
         },
       ],
@@ -1667,6 +1692,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 3,
+            "src": "Estimate: in to 3 cm, the clew at the lead block; out to 4 m, and at rest 3 m, both of which leave the jib free to fly",
           },
           {
             "id": "jibSheetStarboard",
@@ -1678,6 +1704,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 3,
+            "src": "Estimate: in to 3 cm, the clew at the lead block; out to 4 m, and at rest 3 m, both of which leave the jib free to fly",
           },
           {
             "id": "jibCarPort",
@@ -1689,6 +1716,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 0.5,
+            "src": "The whole track, 0.15 m each way of the lead (Estimate: the class model track); at rest the middle, the lead block 2.88 m from the forestay pin (North)",
           },
           {
             "id": "jibCarStarboard",
@@ -1700,6 +1728,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 0.5,
+            "src": "The whole track, 0.15 m each way of the lead (Estimate: the class model track); at rest the middle, the lead block 2.88 m from the forestay pin (North)",
           },
         ],
         "lines": [
@@ -1755,13 +1784,19 @@ export const ship = {
           {
             "id": "jibHead",
             "kind": "free",
-            "mass": 0.2,
+            "mass": {
+              "src": "Estimate: the head ring or board, its patches and the halyard shackle",
+              "value": 0.2,
+            },
             "position": [0.6736, 0, 7.8839],
           },
           {
             "id": "jibClew",
             "kind": "free",
-            "mass": 0.2,
+            "mass": {
+              "src": "Estimate: the clew ring, its patches and the two sheets knotted to it",
+              "value": 0.2,
+            },
             "position": [0.6263, 0, 0.754],
           },
           {
@@ -1820,7 +1855,10 @@ export const ship = {
             "edgeA": {
               "attach": "free",
               "length": 7.57,
-              "linearMass": 0.02,
+              "linearMass": {
+                "src": "Estimate: the hanks and the luff tape alone, since the forestay wire is in the standing rigging mass item",
+                "value": 0.02,
+              },
               "stiffness": {
                 "src": "Estimate: 4 mm 1x19 stainless (CR2022 3.5.2.9 minimum), metal area 9.6e-6 m^2 at an effective 130 GPa, catalogue values for 316 wire",
                 "value": 1250000,
@@ -1829,7 +1867,10 @@ export const ship = {
             "edgeB": {
               "attach": "free",
               "length": 7.13,
-              "linearMass": 0.03,
+              "linearMass": {
+                "src": "Estimate: the leech tabling, two more layers of the 250 g/m^2 cloth about 0.06 m wide, with its tape",
+                "value": 0.03,
+              },
               "stiffness": {
                 "src": "Estimate: the leech tabling and the cloth beside it, as a band 0.3 m wide of 1e6 N/m",
                 "value": 300000,
@@ -1864,6 +1905,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 5.78,
+            "src": "Estimate: from 3.6 m, the pole 30 degrees aft of square, to past the 6.6 m that puts it on the forestay; at rest 0.19 m inside the span, as the rig benchmarks first set it",
           },
           {
             "id": "poleDownhaul",
@@ -1875,6 +1917,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 2.78,
+            "src": "Estimate: hauled 1.7 m inside the span with the pole level, or let 2.3 m outside it; at rest 0.1 m slack, as the rig benchmarks first set it",
           },
           {
             "id": "spinnakerSheet",
@@ -1886,6 +1929,7 @@ export const ship = {
               "value": 1,
             },
             "rest": 4,
+            "src": "Estimate: from the clew near the block to past the 8.7 m from the halyard sheave to the block, where the sail streams; at rest 0.41 m inside the span, as the rig benchmarks first set it",
           },
         ],
         "lines": [
@@ -1974,13 +2018,19 @@ export const ship = {
           {
             "id": "poleEnd",
             "kind": "free",
-            "mass": 0,
+            "mass": {
+              "src": "The end fitting is in the pole mass",
+              "value": 0,
+            },
             "position": [2.5607, -1.6971, 2.5437],
           },
           {
             "id": "spinnakerClew",
             "kind": "free",
-            "mass": 0.1,
+            "mass": {
+              "src": "Estimate: the clew ring and patch of a light spinnaker and the sheet snap shackle",
+              "value": 0.1,
+            },
             "position": [0.5, 2.5, 2.6],
           },
           {
@@ -2015,7 +2065,10 @@ export const ship = {
             "edgeA": {
               "attach": "free",
               "length": 7.3,
-              "linearMass": 0.02,
+              "linearMass": {
+                "src": "Estimate: the leech tape of a small spinnaker and its stitching, about 20 g/m",
+                "value": 0.02,
+              },
               "stiffness": {
                 "src": "Estimate: the leech tape of a small spinnaker, about 2% stretch at 1 kN",
                 "value": 50000,
@@ -2024,7 +2077,10 @@ export const ship = {
             "edgeB": {
               "attach": "free",
               "length": 7.3,
-              "linearMass": 0.02,
+              "linearMass": {
+                "src": "Estimate: the leech tape of a small spinnaker and its stitching, about 20 g/m",
+                "value": 0.02,
+              },
               "stiffness": {
                 "src": "Estimate: the leech tape of a small spinnaker, about 2% stretch at 1 kN",
                 "value": 50000,
@@ -2052,10 +2108,16 @@ export const ship = {
         ],
         "spars": [
           {
-            "diameter": 0.05,
+            "diameter": {
+              "src": "Estimate: the class model 50 mm tube; the section is not specified",
+              "value": 0.05,
+            },
             "heel": "poleHeel",
             "id": "pole",
-            "mass": 2,
+            "mass": {
+              "src": "Estimate: the class model figure; A.3.2 and CR2022 3.5.4 give the length, not the section",
+              "value": 2,
+            },
             "tip": "poleEnd",
           },
         ],

@@ -75,6 +75,7 @@ const rope6mm = cited(1.2e5, 'Estimate: 6 mm polyester braid, about 1% stretch a
 const clothStiffness = cited(2.0e5, 'Estimate: woven polyester sailcloth of this weight, about 1% stretch at 2 kN/m')
 const leechTape = cited(3.0e5, 'Estimate: the leech tabling and the cloth beside it, as a band 0.3 m wide of 1e6 N/m')
 const spinnakerTape = cited(5.0e4, 'Estimate: the leech tape of a small spinnaker, about 2% stretch at 1 kN')
+const spinnakerTapeMass = cited(0.02, 'Estimate: the leech tape of a small spinnaker and its stitching, about 20 g/m')
 const hand = cited(1, 'Estimate: a hand hauling a sheet')
 
 /** Cloth across a triangle of this straight width when it is cut for this depth: an arc's length, 1 + 8/3 kappa^2. */
@@ -94,7 +95,7 @@ const base: RigPart = {
     // The deck and transom joint on the centreline, where the backstay's chainplate is: A.4.1, as the class model
     // reads it.
     { id: 'transom', kind: 'hull', position: [-3.91, 0, 0.6593] },
-    { id: 'boomEnd', kind: 'free', position: boomEnd, mass: 0 },
+    { id: 'boomEnd', kind: 'free', position: boomEnd, mass: cited(0, 'The end fitting is in the boom mass') },
     // The vang and mainsheet fittings: A.3.2, about 800 and 2600 from the mast.
     { id: 'boomVang', kind: 'spar', spar: 'boom', at: 0.8 / BOOM_LENGTH },
     { id: 'boomSheet', kind: 'spar', spar: 'boom', at: 2.6 / BOOM_LENGTH },
@@ -113,11 +114,15 @@ const base: RigPart = {
       id: 'mast',
       heel: 'mastHeel',
       tip: 'mastHead',
-      // 9.4 m of extrusion at 2.30 kg/m: CR2022 3.5.2.5 asks at least 2.20, the class model takes 2.30 (Selden C116
-      // 2.26). Its fittings, spreaders, wires and halyards are mass items.
-      mass: 21.62,
-      // The fore-and-aft section, 116 mm (ORC2020 DiaL); the athwartships one is 80.
-      diameter: 0.08,
+      // Its fittings, spreaders, wires and halyards are mass items.
+      mass: cited(
+        21.62,
+        'Estimate: 9.4 m (A.3.2) of extrusion at 2.30 kg/m, the class model figure over the 2.20 kg/m minimum of CR2022 3.5.2.5 (Selden C116 2.26)',
+      ),
+      diameter: cited(
+        0.08,
+        'ORC2020 DiaT: the section is 80 mm athwartships, the width a wind from ahead meets; fore and aft it is 116 (DiaL)',
+      ),
       flex: {
         support: AT_HOUNDS,
         stiffness: cited(
@@ -126,8 +131,19 @@ const base: RigPart = {
         ),
       },
     },
-    // 3.1 m at 1.4 kg/m with 1.3 kg of fittings: the class model's estimate, over CR2022 3.5.3.1's 1.25 kg/m.
-    { id: 'boom', heel: 'gooseneck', tip: 'boomEnd', mass: 5.6, diameter: 0.09 },
+    {
+      id: 'boom',
+      heel: 'gooseneck',
+      tip: 'boomEnd',
+      mass: cited(
+        5.6,
+        'Estimate: the class model 3.1 m at 1.4 kg/m with 1.3 kg of fittings, over the 1.25 kg/m minimum of CR2022 3.5.3.1',
+      ),
+      diameter: cited(
+        0.09,
+        'CR2022 3.5.3.1: the boom is 90 +/- 15 mm deep, the class model takes 90; its depth is the width a wind across it meets',
+      ),
+    },
   ],
   lines: [
     { id: 'backstay', path: ['crane', 'transom'], stiffness: backstayTackle, length: { control: 'backstay' } },
@@ -145,7 +161,15 @@ const base: RigPart = {
       corners: { a0: 'gooseneck', b0: 'mainClew', a1: 'mainHead', b1: 'mainHead' },
       edgeA: { attach: 'spar', spar: 'mast', from: AT_BAND1, to: AT_BAND3 },
       // The greatest leech, 9190: CR2022 3.6.2.2.
-      edgeB: { attach: 'free', length: 9.19, stiffness: leechTape, linearMass: 0.05 },
+      edgeB: {
+        attach: 'free',
+        length: 9.19,
+        stiffness: leechTape,
+        linearMass: cited(
+          0.05,
+          'Estimate: the leech tabling, two more layers of the 270 g/m^2 cloth about 0.09 m wide, with its tape',
+        ),
+      },
       // The class model's roach beyond the straight leech: 0.35 at half height and 0.27 at three quarters from the
       // greatest girths (CR2022 3.6.2.3), 0.17 at seven eighths from ORC2020 MUW 0.65, the 0.12 headboard (CR2022
       // 3.6.2.4) and an estimated 0.24 at a quarter; the foot is the 3.00 boom band (ORC2020 E). The cloth inside the
@@ -168,6 +192,9 @@ const base: RigPart = {
       },
     },
   ],
+  // A line control's range and rest are measured against its span with the boom square to the mast, the class model's
+  // measurement pose: the mainsheet's 0.93 m from the boom's fitting to the car, the vang's 0.97 m from the boom to the
+  // heel and the backstay's 10.49 m from the crane to the transom with the mast straight.
   controls: [
     {
       id: 'mainsheet',
@@ -175,6 +202,7 @@ const base: RigPart = {
       min: 0.75,
       max: 4,
       rest: 0.9,
+      src: 'Estimate: 0.18 m inside the span the tackle near two-blocked, out to 4 m past the 3.9 m span with the boom out square to the hull, and at rest sheeted 3 cm inside the span',
       rate: cited(1, 'Estimate: a hand hauling a 5:1 tackle'),
     },
     {
@@ -183,15 +211,25 @@ const base: RigPart = {
       min: 0,
       max: 1,
       rest: 0.5,
+      src: 'Estimate: the whole of the class model track, and at rest the car centred under the boom',
       rate: cited(1, 'Estimate: a car let run across in a second'),
     },
-    { id: 'vang', kind: 'line', min: 0.93, max: 1.6, rest: 1.2, rate: cited(0.1, 'Estimate: a hand on a 16:1 tackle') },
+    {
+      id: 'vang',
+      kind: 'line',
+      min: 0.93,
+      max: 1.6,
+      rest: 1.2,
+      src: 'Estimate: hard on 4 cm inside the span, let off 0.63 m past it, and at rest 0.23 m slack so the boom lifts freely',
+      rate: cited(0.1, 'Estimate: a hand on a 16:1 tackle'),
+    },
     {
       id: 'outhaul',
       kind: 'slide',
       min: 0,
       max: 1,
       rest: 0.7,
+      src: 'The whole slide, 200 mm inside the black band to the band (CR2022 3.5.3.2); at rest the clew 6 cm in (Estimate: a little fuller than the light-air 3 cm of North, which a tuning sets)',
       rate: cited(0.5, 'Estimate: a hand on a 10:1 tackle, Fritz rigs 8:1 to 12:1'),
     },
     {
@@ -200,10 +238,17 @@ const base: RigPart = {
       min: 10.25,
       max: 10.55,
       rest: 10.49,
+      src: 'Estimate: at rest just taut on the span, hard on 0.24 m inside it (3.8 m of tail on the 16:1 cascade Fritz rigs), let off 6 cm slack',
       rate: cited(0.05, 'Estimate: a hand on the 16:1 cascade'),
     },
   ],
 }
+
+/** Each jib sheet's span from the clew at its measurement pose to the car in the middle of its track is 0.86 m. */
+const jibSheetRange =
+  'Estimate: in to 3 cm, the clew at the lead block; out to 4 m, and at rest 3 m, both of which leave the jib free to fly'
+const jibCarRange =
+  'The whole track, 0.15 m each way of the lead (Estimate: the class model track); at rest the middle, the lead block 2.88 m from the forestay pin (North)'
 
 const jibCloth = {
   arealMass: cited(
@@ -223,8 +268,18 @@ const jib: RigPart = {
     // station 8 (CR2022 3.5.2.14).
     { id: 'jibTack', kind: 'hull', position: [3.4552, 0, 0.8327] },
     // The head 7.58 up the stay (CR2022 3.6.3.2) and the clew in the centreplane, the class model's measurement pose.
-    { id: 'jibHead', kind: 'free', position: [0.6736, 0, 7.8839], mass: 0.2 },
-    { id: 'jibClew', kind: 'free', position: [0.6263, 0, 0.754], mass: 0.2 },
+    {
+      id: 'jibHead',
+      kind: 'free',
+      position: [0.6736, 0, 7.8839],
+      mass: cited(0.2, 'Estimate: the head ring or board, its patches and the halyard shackle'),
+    },
+    {
+      id: 'jibClew',
+      kind: 'free',
+      position: [0.6263, 0, 0.754],
+      mass: cited(0.2, 'Estimate: the clew ring, its patches and the two sheets knotted to it'),
+    },
     // Each lead block 2.88 m from the forestay pin (North; Fritz 2.85 to 2.89) on a track 0.15 m each way, 0.85 m out on
     // the side deck (Estimate: the class model's placing outboard of the cabin side).
     { id: 'jibTrackAftPort', kind: 'hull', position: [0.5704, 0.85, 0.6876] },
@@ -258,13 +313,28 @@ const jib: RigPart = {
       id: 'jib',
       corners: { a0: 'jibTack', b0: 'jibClew', a1: 'jibHead', b1: 'jibHead' },
       // The luff is the forestay: 10 mm shorter than the 7.58 span it hangs in (CR2022 3.6.3.2), which is the stay's
-      // pretension. The wire's mass is the forestay's mass item, so the edge carries the hanks and luff tape alone
-      // (Estimate: 20 g/m).
-      edgeA: { attach: 'free', length: 7.57, stiffness: wire4mm, linearMass: 0.02 },
+      // pretension.
+      edgeA: {
+        attach: 'free',
+        length: 7.57,
+        stiffness: wire4mm,
+        linearMass: cited(
+          0.02,
+          'Estimate: the hanks and the luff tape alone, since the forestay wire is in the standing rigging mass item',
+        ),
+      },
       // The greatest leech, 7.13 (CR2022 3.6.3.2). It ends a hand's breadth above and inboard of the lead on the side
       // deck, so the short sheet from clew to lead pulls down on the leech or aft on the foot as the car goes forward or
       // aft.
-      edgeB: { attach: 'free', length: 7.13, stiffness: leechTape, linearMass: 0.03 },
+      edgeB: {
+        attach: 'free',
+        length: 7.13,
+        stiffness: leechTape,
+        linearMass: cited(
+          0.03,
+          'Estimate: the leech tabling, two more layers of the 250 g/m^2 cloth about 0.06 m wide, with its tape',
+        ),
+      },
       // The greatest foot, 2.83 (CR2022 3.6.3.2), cut for 9% of depth (Estimate: the class model's targets are 11 to
       // 12% at mid height).
       girths: [
@@ -275,15 +345,24 @@ const jib: RigPart = {
     },
   ],
   controls: [
-    { id: 'jibSheetPort', kind: 'line', min: 0.03, max: 4, rest: 3, rate: hand },
-    { id: 'jibSheetStarboard', kind: 'line', min: 0.03, max: 4, rest: 3, rate: hand },
-    { id: 'jibCarPort', kind: 'slide', min: 0, max: 1, rest: 0.5, rate: cited(1, 'Estimate: a car moved by hand') },
+    { id: 'jibSheetPort', kind: 'line', min: 0.03, max: 4, rest: 3, src: jibSheetRange, rate: hand },
+    { id: 'jibSheetStarboard', kind: 'line', min: 0.03, max: 4, rest: 3, src: jibSheetRange, rate: hand },
+    {
+      id: 'jibCarPort',
+      kind: 'slide',
+      min: 0,
+      max: 1,
+      rest: 0.5,
+      src: jibCarRange,
+      rate: cited(1, 'Estimate: a car moved by hand'),
+    },
     {
       id: 'jibCarStarboard',
       kind: 'slide',
       min: 0,
       max: 1,
       rest: 0.5,
+      src: jibCarRange,
       rate: cited(1, 'Estimate: a car moved by hand'),
     },
   ],
@@ -303,17 +382,32 @@ const spinnaker: RigPart = {
     { id: 'poleLiftSheave', kind: 'spar', spar: 'mast', at: AT_POLE_LIFT },
     { id: 'poleDownhaulCheek', kind: 'spar', spar: 'mast', at: AT_POLE_DOWNHAUL },
     // The pole starts level (North: pole horizontal) and 45 degrees off the bow to starboard (Estimate: a broad reach).
-    { id: 'poleEnd', kind: 'free', position: [2.5607, -1.6971, 2.5437], mass: 0 },
+    {
+      id: 'poleEnd',
+      kind: 'free',
+      position: [2.5607, -1.6971, 2.5437],
+      mass: cited(0, 'The end fitting is in the pole mass'),
+    },
     // Estimate: a starting pose to leeward with both luffs and the foot a little slack; the sail settles from it.
-    { id: 'spinnakerClew', kind: 'free', position: [0.5, 2.5, 2.6], mass: 0.1 },
+    {
+      id: 'spinnakerClew',
+      kind: 'free',
+      position: [0.5, 2.5, 2.6],
+      mass: cited(0.1, 'Estimate: the clew ring and patch of a light spinnaker and the sheet snap shackle'),
+    },
     // The spinnaker sheet blocks on the aft quarters, 40 mm inboard of the sheer: A.2.1, as the class model reads it.
     { id: 'spinnakerBlockPort', kind: 'hull', position: [-3.011, 0.6984, 0.6394] },
     { id: 'spinnakerBlockStarboard', kind: 'hull', position: [-3.011, -0.6984, 0.6394] },
   ],
   spars: [
-    // 2.4 m (A.3.2; ORC2020 SPL 2.415 with its fitting), 2.0 kg (Estimate: the class model's, the section is not
-    // specified), about 50 mm across (Estimate: the class model's).
-    { id: 'pole', heel: 'poleHeel', tip: 'poleEnd', mass: 2.0, diameter: 0.05 },
+    // 2.4 m (A.3.2; ORC2020 SPL 2.415 with its fitting).
+    {
+      id: 'pole',
+      heel: 'poleHeel',
+      tip: 'poleEnd',
+      mass: cited(2.0, 'Estimate: the class model figure; A.3.2 and CR2022 3.5.4 give the length, not the section'),
+      diameter: cited(0.05, 'Estimate: the class model 50 mm tube; the section is not specified'),
+    },
   ],
   lines: [
     // The lift ends on the mast, so the pole swings about it at a fixed height: its length is the span from the sheave
@@ -338,8 +432,8 @@ const spinnaker: RigPart = {
     {
       id: 'spinnaker',
       corners: { a0: 'poleEnd', b0: 'spinnakerClew', a1: 'spinnakerHead', b1: 'spinnakerHead' },
-      edgeA: { attach: 'free', length: 7.3, stiffness: spinnakerTape, linearMass: 0.02 },
-      edgeB: { attach: 'free', length: 7.3, stiffness: spinnakerTape, linearMass: 0.02 },
+      edgeA: { attach: 'free', length: 7.3, stiffness: spinnakerTape, linearMass: spinnakerTapeMass },
+      edgeB: { attach: 'free', length: 7.3, stiffness: spinnakerTape, linearMass: spinnakerTapeMass },
       // Twice the half foot and the half width; 3.5 m down a 7.3 m luff is 0.5205 of the height from the foot.
       girths: [
         { at: 0, length: 4.8 },
@@ -355,11 +449,35 @@ const spinnaker: RigPart = {
       },
     },
   ],
-  // Each line's rest sits as far inside or outside its span at the starting pose as the rig benchmarks first set it.
+  // Spans at the starting pose: the guy 5.97 m, the downhaul 2.68 m and the sheet 4.41 m.
   controls: [
-    { id: 'guy', kind: 'line', min: 3.6, max: 7.2, rest: 5.78, rate: hand },
-    { id: 'poleDownhaul', kind: 'line', min: 1, max: 5, rest: 2.78, rate: hand },
-    { id: 'spinnakerSheet', kind: 'line', min: 0.5, max: 9, rest: 4, rate: hand },
+    {
+      id: 'guy',
+      kind: 'line',
+      min: 3.6,
+      max: 7.2,
+      rest: 5.78,
+      src: 'Estimate: from 3.6 m, the pole 30 degrees aft of square, to past the 6.6 m that puts it on the forestay; at rest 0.19 m inside the span, as the rig benchmarks first set it',
+      rate: hand,
+    },
+    {
+      id: 'poleDownhaul',
+      kind: 'line',
+      min: 1,
+      max: 5,
+      rest: 2.78,
+      src: 'Estimate: hauled 1.7 m inside the span with the pole level, or let 2.3 m outside it; at rest 0.1 m slack, as the rig benchmarks first set it',
+      rate: hand,
+    },
+    {
+      id: 'spinnakerSheet',
+      kind: 'line',
+      min: 0.5,
+      max: 9,
+      rest: 4,
+      src: 'Estimate: from the clew near the block to past the 8.7 m from the halyard sheave to the block, where the sail streams; at rest 0.41 m inside the span, as the rig benchmarks first set it',
+      rate: hand,
+    },
   ],
 }
 
