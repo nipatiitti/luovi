@@ -56,6 +56,19 @@ const shakeOnReach = (degrees: number, mainsheet: number, jibSheet: number): num
   return load.spread / sqrt(load.force[0] * load.force[0] + load.force[1] * load.force[1])
 }
 
+/** Drive over side force of one sail's cloth, as the strips stand now. */
+const forwardLean = (bench: RigBench, sailId: string): number => {
+  const sail = bench.stepper.rig.sails.find((candidate) => candidate.id === sailId)
+  if (sail === undefined) throw new Error(`The rig has no sail ${sailId}`)
+  let drive = 0
+  let side = 0
+  for (let i = sail.firstStrip; i < sail.firstStrip + sail.strips; i += 1) {
+    drive += bench.stepper.stripForce[3 * i] ?? 0
+    side += bench.stepper.stripForce[3 * i + 1] ?? 0
+  }
+  return drive / side
+}
+
 const gates: readonly Gate[] = [
   { id: 'drive', unit: 'N', kind: 'band', min: 300, max: 700 },
   { id: 'side-force', unit: 'N', kind: 'band', min: 900, max: 1800 },
@@ -64,6 +77,10 @@ const gates: readonly Gate[] = [
   // 0.25 to 0.38 over her trims, mast and rigging in the drag.
   { id: 'lift-coefficient', unit: '1', kind: 'band', min: 1.2, max: 1.6 },
   { id: 'drag-coefficient', unit: '1', kind: 'band', min: 0.25, max: 0.38 },
+  // Viola, Bot and Riotte 2013, Int. J. Heat Fluid Flow 39, 90-101, section 4.3: the headsail sails in the mainsail's
+  // upwash and its force points further forward, a drive coefficient of 0.475 on the genoa against 0.127 on the main.
+  // Here as drive per side force of the jib over that of the main; an H-boat's small jib gains less than a genoa.
+  { id: 'jib-force-further-forward', unit: '1', kind: 'band', min: 1.5, max: 4 },
   // Attached flow on a still hull in a steady wind is steady.
   { id: 'unsteadiness', unit: '1', kind: 'band', min: 0, max: 0.02 },
   // Class wiki: the backstay bends the masthead aft, flattens the upper main and reduces heel.
@@ -95,6 +112,8 @@ const measure = (): Measurement => {
   const size = sqrt(base.force[0] * base.force[0] + base.force[1] * base.force[1])
   const pressure = 0.5 * AIR_DENSITY * WIND * WIND * SAIL_AREA
   const drag = (base.force[0] * wind[0] + base.force[1] * wind[1]) / WIND
+  const jibLean = forwardLean(starboard, 'jib')
+  const mainLean = forwardLean(starboard, 'main')
   setControl(starboard, 'backstay', 10.3)
   const flattened = run(starboard, wind, SETTLE)
   setControl(starboard, 'backstay', 10.49)
@@ -128,6 +147,7 @@ const measure = (): Measurement => {
       'side-force': base.force[1],
       'lift-coefficient': sqrt(size * size - drag * drag) / pressure,
       'drag-coefficient': drag / pressure,
+      'jib-force-further-forward': jibLean / mainLean,
       unsteadiness: base.spread / size,
       'heel-moment-backstay-on': flattened.moment[0] / base.moment[0],
       'heel-moment-traveller-down': eased.moment[0] / base.moment[0],
