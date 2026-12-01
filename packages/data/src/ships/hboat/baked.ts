@@ -11,7 +11,7 @@ export const ship = {
       "max": 1.0472,
       "min": -1.0472,
       "rate": {
-        "src": "Estimate: 120 degrees a second, a hand slamming the tiller across, as the hull law tables have the tiller rate",
+        "src": "Estimate: 120 degrees a second, a hand slamming the tiller across: the tillerRate of the reference model.js (\"a hand is that fast\") on the archive branch claude/project-thread-mqnuze, the slammed helm of the result note h4-tack.md there",
         "value": 2.0944,
       },
       "rest": 0,
@@ -581,7 +581,7 @@ export const ship = {
       },
       "froude": [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75],
       "length": 6.394757032139449,
-      "src": "Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; 21 panels a section, 240 time steps, free surface panels of 0.004 L to 0.36 L growing by 1.08 to 2.6 L, smoothing 0.004, the waterline's water spread over 3 panels; slice amplitudes to kL 150 and Michell's thin amplitude beyond, the sum to sec theta 14 in steps of 0.25 rad of lengthwise phase. Upright, cut at a level waterline in the stations' own frame with no sinkage or trim of its own, the canoe body alone; drag over the weight of the water it displaces below that cut. tool-bake cut the stations at the design flotation, each lowered by the waterline's height at its x, and multiplied the method's ratios by rho V / M = 0.9229864116598253: the canoe body's 1.599366329527178 m^3 there in water of 1025 kg/m^3 over the design load's 1776.1371858305909 kg, so each is drag over the whole ship's weight at the design flotation.",
+      "src": "Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; 21 panels a section, 240 time steps, free surface panels of 0.004 L to 0.36 L growing by 1.08 to 2.6 L, smoothing 0.004, the waterline's water spread over 3 panels; slice amplitudes to kL 150 and Michell's thin amplitude beyond, the sum to sec theta 14 in steps of 0.25 rad of lengthwise phase. Upright, the canoe body alone, cut at a flotation with each station's depth measured below the waterline's height at its x, a shear with no rotation, as the archive's code met trim; drag over the weight of the water the canoe body displaces below that cut. tool-bake cut the stations at the design flotation and multiplied the method's ratios by rho V / M = 0.9229864116598253: the canoe body's 1.599366329527178 m^3 there in water of 1025 kg/m^3 over the design load's 1776.1371858305909 kg, so each is drag over the whole ship's weight at the design flotation.",
     },
   },
   "id": "hboat",
@@ -1245,7 +1245,7 @@ export const ship = {
         "stemSections": 4,
       },
     },
-    "sourceHash": 3628973795,
+    "sourceHash": 2216434613,
     "sources": [
       {
         "id": "A.1.1",

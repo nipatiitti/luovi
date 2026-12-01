@@ -6,10 +6,10 @@
 
 import { TICKS_PER_SECOND } from '@luovi/core'
 import { max, min, PI, sqrt } from '@luovi/core/math'
-import { BODY, createHull, type EnvironmentQuery, type PreparedHull } from '@luovi/sim-world'
+import { hboatReference, ships } from '@luovi/data'
+import { BODY, type EnvironmentQuery, type PreparedHull } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
-import { atRest, defaultConstants, flatWater, freeRun, regularWave, SUBSTEPS } from './hull-rigs.ts'
-import { hboat } from './hulls/lines.ts'
+import { atRest, defaultConstants, flatWater, freeRun, regularWave, shipHull, SUBSTEPS } from './hull-rigs.ts'
 
 const FROUDE = 0.3
 /** Waterline length over wave length: the sweep the peaks are found over, which holds the paper's peak at 0.58. */
@@ -47,7 +47,7 @@ const respond = (
 ): Response => {
   const state = rest.slice()
   state[BODY.u] = speed
-  const mass = hull.lines.mass
+  const mass = hull.load.mass
   const dt = 1 / (TICKS_PER_SECOND * SUBSTEPS)
   const seconds = SETTLE + ENCOUNTERS * period
   let integral = 0
@@ -80,14 +80,13 @@ const respond = (
 const measure = (harness: Harness): Measurement => {
   const values: Record<string, number> = {}
   const logs: Record<string, number | string> = {}
-  const boat = hboat()
   const constants = defaultConstants(harness)
   const { gravity, waterDensity } = constants
-  const length = boat.reference.waterlineLength
+  const length = hboatReference.sailing.waterlineLength
   const speed = FROUDE * sqrt(gravity * length)
   const amplitude = STEEPNESS * length
-  const hull = createHull(boat.sailing)
-  const rest = atRest(hull, flatWater(constants))
+  const hull = shipHull(ships.hboat, hboatReference.sailing.loadCondition)
+  const rest = atRest(hull, constants)
   const calm = respond(hull, rest, flatWater(constants), speed, 1)
   logs.calmTow = calm.tow
 

@@ -1,9 +1,10 @@
-import { abs, exp, floor, max, min, PI, sqrt } from '@luovi/core/math'
+import type { Blade, HullBlock } from '@luovi/core'
+import { abs, exp, floor, max, min, PI, sqrt, tan } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
 import { dryAddedMass, sectionAddedMass } from './sectionAddedMass.ts'
 import { closeOutline, heelOutline, heightRange, immerse, resampleHalf, withBlade } from './sectionPolygon.ts'
 import { SECTION, SECTION_STRIDE } from './types.ts'
-import type { Blade, HullLines, PrepareOptions, SectionTables } from './types.ts'
+import type { PrepareOptions, SectionTables } from './types.ts'
 
 // The prepared sections of a boat (ADR 0014): per station, every quantity the section law reads about its section, at
 // every table heel and water level, from the real outline clipped at the surface. The law samples them at each
@@ -76,12 +77,12 @@ const bladeAt = (blade: Blade, x: number): BladeAt | null => {
 }
 
 /**
- * The smallest convex radius the cross-flow turns round below the surface z = 0 of an upright closed outline, m. A
+ * The smallest convex radius the cross-flow turns round below the surface z = surface of an upright closed outline, m. A
  * vertex counts where an edge beside it faces more down than sideways, or where it is the lowest point between its
  * neighbours: water does not go round the flank near the waterline (the reference counted the keel line and the turn of
  * the bilge of its ellipses, not their waterline ends).
  */
-const smallestBilgeRadius = (outline: Float64Array): number => {
+const smallestBilgeRadius = (outline: Float64Array, surface: number): number => {
   const count = outline.length / 2
   const distinct = (from: number, step: number): number => {
     let k = from
@@ -97,7 +98,7 @@ const smallestBilgeRadius = (outline: Float64Array): number => {
   for (let k = 0; k < count; k += 1) {
     const y = outline[2 * k] ?? 0
     const z = outline[2 * k + 1] ?? 0
-    if (z >= 0) continue
+    if (z >= surface) continue
     const p = distinct(k, -1)
     const n = distinct(k, 1)
     const ay = y - (outline[2 * p] ?? 0)
@@ -135,8 +136,8 @@ interface StationOutlines {
   readonly turning: number
 }
 
-const stationOutlines = (lines: HullLines, halves: readonly Float64Array[], x: number): StationOutlines => {
-  const { stations } = lines
+const stationOutlines = (hull: HullBlock, halves: readonly Float64Array[], x: number): StationOutlines => {
+  const { stations } = hull
   let k = 1
   while (k < stations.length - 1 && (stations[k]?.x ?? 0) > x) k += 1
   const xa = stations[k - 1]?.x ?? x
@@ -150,7 +151,7 @@ const stationOutlines = (lines: HullLines, halves: readonly Float64Array[], x: n
   let canoeLow = Infinity
   for (let m = 1; m < half.length; m += 2) canoeLow = min(canoeLow, half[m] ?? 0)
   let deepest: BladeAt | null = null
-  for (const blade of lines.blades) {
+  for (const blade of hull.blades) {
     const at = bladeAt(blade, x)
     if (at !== null && at.tipZ < canoeLow - GEOMETRY_TOLERANCE && (deepest === null || at.tipZ < deepest.tipZ)) {
       deepest = at
@@ -162,16 +163,19 @@ const stationOutlines = (lines: HullLines, halves: readonly Float64Array[], x: n
   const [low, high] = heightRange(whole)
   const solve = closeOutline(withDeepest, SOLVE_THICKNESS * max(high - low, GEOMETRY_TOLERANCE))
 
-  // Sharpness and turning share at the design attitude: upright, the surface at the datum waterline.
-  const draft = max(0, -low)
-  const canoeDraft = max(0, -canoeLow)
+  // Sharpness and turning share at the design attitude: upright, the surface at the design flotation, the attitude the
+  // hull was drawn to float at, whatever load a scenario floats it at.
+  const { z: designZ, trim: designTrim } = hull.waveDrag.flotation
+  const surface = designZ + x * tan(designTrim)
+  const draft = max(0, surface - low)
+  const canoeDraft = max(0, surface - canoeLow)
   const sharpnessOf = (radius: number, depth: number): number =>
     depth > 0 && radius < Infinity ? exp(-radius / depth / hullLaw.sharpnessRadius.value) : 0
-  const bilge = smallestBilgeRadius(canoe)
+  const bilge = smallestBilgeRadius(canoe, surface)
   const sharpness = sharpnessOf(deepest === null ? bilge : min(bilge, deepest.edgeRadius), draft)
   // The canoe body's own, on its own draft: what it sheds of its own entrained water where it narrows or rises aft.
   const canoeSharpness = sharpnessOf(bilge, canoeDraft)
-  const bladeDepth = deepest === null ? 0 : -deepest.tipZ
+  const bladeDepth = deepest === null ? 0 : surface - deepest.tipZ
   const turning =
     deepest !== null && bladeDepth > 0 ? (deepest.hinge * max(0, bladeDepth - canoeDraft)) / bladeDepth : 0
   return { whole, canoe, solve, sharpness, canoeSharpness, turning }
@@ -191,19 +195,22 @@ const checkEntry = (table: Float64Array, o: number, level: number, station: numb
   }
 }
 
-/** Prepares the section tables of a boat from its lines. Deterministic: the same lines give the same tables everywhere. */
-export const prepareSections = (lines: HullLines, options: PrepareOptions = {}): SectionTables => {
+/**
+ * Prepares the section tables of a hull block from its stations and blades. Deterministic: the same block gives the
+ * same tables everywhere.
+ */
+export const prepareSections = (hull: HullBlock, options: PrepareOptions = {}): SectionTables => {
   const stationCount = options.stationCount ?? DEFAULT_STATIONS
   const heels = Float64Array.from(options.heelAngles ?? DEFAULT_HEELS)
   const levelCount = options.levelCount ?? DEFAULT_LEVELS
-  const firstX = lines.stations[0]?.x ?? 0
-  const lastX = lines.stations[lines.stations.length - 1]?.x ?? 0
+  const firstX = hull.stations[0]?.x ?? 0
+  const lastX = hull.stations[hull.stations.length - 1]?.x ?? 0
   const rising = heels.every((heel, h) => (h === 0 ? heel === 0 : heel > (heels[h - 1] ?? 0)))
   if (stationCount < 2 || !rising || levelCount < 2 || !(firstX > lastX)) {
     throw new RangeError('prepareSections: needs two stations bow first, heel angles rising from 0 and two levels')
   }
   const spacing = (firstX - lastX) / (stationCount - 1)
-  const halves = lines.stations.map((station) => resampleHalf(station.outline, OUTLINE_POINTS))
+  const halves = hull.stations.map((station) => resampleHalf(station.outline, OUTLINE_POINTS))
 
   const heelCount = heels.length
   const x = new Float64Array(stationCount)
@@ -218,7 +225,7 @@ export const prepareSections = (lines: HullLines, options: PrepareOptions = {}):
   for (let i = 0; i < stationCount; i += 1) {
     const xi = firstX - i * spacing
     x[i] = xi
-    const outlines = stationOutlines(lines, halves, xi)
+    const outlines = stationOutlines(hull, halves, xi)
     sharpness[i] = outlines.sharpness
     canoeSharpness[i] = outlines.canoeSharpness
     turning[i] = outlines.turning

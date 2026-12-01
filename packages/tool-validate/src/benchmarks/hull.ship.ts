@@ -36,7 +36,8 @@ const blockOf = (hull: PreparedHull): number => {
 
 const measure = (harness: Harness): Measurement => {
   const water = flatWater(defaultConstants(harness))
-  const hull = createHull(kvlcc2Like())
+  const ship = kvlcc2Like()
+  const hull = createHull(ship.block, ship.load)
   const { length, draft } = KVLCC2
   const crossing = length / SPEED
   const setting = {

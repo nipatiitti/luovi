@@ -14,7 +14,7 @@ export const controls: AuthoredShip['controls'] = [
     rest: 0,
     rate: {
       value: 2.0944,
-      src: 'Estimate: 120 degrees a second, a hand slamming the tiller across, as the hull law tables have the tiller rate',
+      src: 'Estimate: 120 degrees a second, a hand slamming the tiller across: the tillerRate of the reference model.js ("a hand is that fast") on the archive branch claude/project-thread-mqnuze, the slammed helm of the result note h4-tack.md there',
     },
   },
   {
