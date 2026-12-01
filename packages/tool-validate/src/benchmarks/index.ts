@@ -24,6 +24,8 @@ import { benchmark as rigMass } from './rig.mass.ts'
 import { benchmark as rigSection } from './rig.section.ts'
 import { benchmark as rigSpinnaker } from './rig.spinnaker.ts'
 import { benchmark as rigSquare } from './rig.square.ts'
+import { benchmark as shipEngine } from './ship.engine.ts'
+import { benchmark as shipRest } from './ship.rest.ts'
 
 export const benchmarks: readonly Benchmark[] = [
   goldenVectors,
@@ -49,4 +51,6 @@ export const benchmarks: readonly Benchmark[] = [
   rigBrig,
   rigMass,
   rigDeterminism,
+  shipRest,
+  shipEngine,
 ]
