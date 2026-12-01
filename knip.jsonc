@@ -15,8 +15,6 @@
     "packages/render-ship": { "ignoreDependencies": ["@luovi/core", "@luovi/sim-world"] },
     "packages/tool-scenario": {
       "ignoreDependencies": ["@luovi/render-ship"],
-      // Step 2 scaffolding (ADR 0003): the keyboard driver lands before the page binds keys to it.
-      "entry": ["src/lib/host/keyboard.ts"],
     },
   },
 }
