@@ -14,12 +14,5 @@
       // hands to Vite by URL rather than by import.
       "entry": ["src/cli.ts", "src/benchmarks/index.ts", "src/engines/page.ts"],
     },
-    // render-ship is still empty: it declares its layer's workspace dependencies ahead of using them, and its dependent
-    // declares it ahead of importing it. .dependency-cruiser.cjs already polices which edges may exist. Drop the ignore
-    // once the package has code.
-    "packages/render-ship": { "ignoreDependencies": ["@luovi/core", "@luovi/sim-world"] },
-    "packages/tool-scenario": {
-      "ignoreDependencies": ["@luovi/render-ship"],
-    },
   },
 }

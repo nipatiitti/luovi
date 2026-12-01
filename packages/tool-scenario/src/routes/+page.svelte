@@ -2,8 +2,7 @@
   import { onMount } from 'svelte'
   import type { EffectiveScenario, SeaDescription } from '@luovi/core'
   import { openSeaRoughnessLength } from '@luovi/data'
-  import type { Camera } from '@luovi/render-scene'
-  import { attachCameraControls } from '../lib/cameraControls.ts'
+  import { attachCameraControls, type CameraView } from '../lib/cameraControls.ts'
   import EnvironmentPanel from '../lib/EnvironmentPanel.svelte'
   import {
     type Block,
@@ -15,12 +14,13 @@
     seaBlock,
     windBlock,
   } from '../lib/environment.ts'
-  import { type Host, startHost } from '../lib/host/host.ts'
+  import { type Frame, type Host, startHost } from '../lib/host/host.ts'
   import { formatHash, formatMsPerTick, readScenarioFile, SPEEDS } from '../lib/runBar.ts'
-  import { OPENING_SHOWCASE, SHOWCASE } from '../lib/scenarios/showcase.ts'
+  import { BEAT, SHOWCASE } from '../lib/scenarios/showcase.ts'
   import { isolationProblem } from '../lib/isolation.ts'
   import { azimuthOf, bearingOf, toDegrees, toRadians } from '../lib/angles.ts'
   import { initialSettings } from '../lib/settings.ts'
+  import { type PageShip, shipPosition, shipReadout, type ShipReadout, shipsOf } from '../lib/ships.ts'
   import { frameCounter, installShotsHook } from '../lib/shots.ts'
   import { startViewer, type Viewer } from '../lib/viewer.ts'
 
@@ -28,7 +28,8 @@
   let sunElevation = $state(Math.round(toDegrees(initialSettings.sunElevation)))
   let sunBearing = $state(Math.round(bearingOf(initialSettings.sunAzimuth)))
   let exposureValue = $state(initialSettings.exposureValue)
-  let cameraMode = $state<Camera['mode']>(initialSettings.camera.mode)
+  // Following is the default whenever a load brings a ship; until one has, the camera orbits a fixed point.
+  let cameraView = $state<CameraView>('orbit')
   let band = $state(true)
   // A toggle per tail cascade of the drawn sea; a cascade with no entry yet is drawn.
   let cascades = $state<boolean[]>([])
@@ -46,14 +47,18 @@
   let hash = $state<number | undefined>(undefined)
   let msPerTick = $state<number | undefined>(undefined)
   let speed = $state(1)
-  let showcase = $state(OPENING_SHOWCASE.name)
-  let scenarioName = $state(OPENING_SHOWCASE.name)
+  let showcase = $state(BEAT.name)
+  let scenarioName = $state(BEAT.name)
   // The name of the load in flight, shown once the Worker accepts it.
   let pendingName = ''
   let problem = $state<string | undefined>(undefined)
   const noMarkers = new Float32Array(0)
   // The loaded world's sea; the renderer uploads a new one when this changes identity.
   let sea: SeaDescription | null = null
+  // The loaded world's ships, drawn and read from each frame's slot; a new array means new geometry.
+  let ships = $state.raw<readonly PageShip[]>([])
+  let readouts = $state<readonly ShipReadout[]>([])
+  let lastFrame: Frame | undefined
 
   // The live environment. The form opens from each load's effective scenario and is not overwritten by the Worker's
   // echo of an edit, which would fight a slider mid-drag; the echoed effective scenario is what an export writes.
@@ -87,6 +92,7 @@
       tick = frame.tick
       hash = frame.hash
     }
+    lastFrame = frame
     return frame
   }
 
@@ -134,10 +140,18 @@
     if (refusal !== undefined || canvas === undefined) return
     const simulation = startHost({
       loaded: (loaded) => {
+        problem = undefined
+        try {
+          ships = shipsOf(loaded.ships, loaded.layout, loaded.effectiveScenario)
+        } catch (error) {
+          ships = []
+          problem = error instanceof Error ? error.message : String(error)
+        }
+        if (ships.length > 0) cameraView = 'follow'
+        else if (cameraView === 'follow') cameraView = 'orbit'
         sea = loaded.sea
         effective = loaded.effectiveScenario
         form = formFor(loaded.effectiveScenario)
-        problem = undefined
         lastApplied = undefined
         scenarioName = pendingName
         loadWaiter?.resolve()
@@ -160,8 +174,8 @@
       },
     })
     host = simulation
-    load(OPENING_SHOWCASE.name, OPENING_SHOWCASE.document)
-    const controls = attachCameraControls(canvas, initialSettings.camera)
+    load(BEAT.name, BEAT.document)
+    const controls = attachCameraControls(canvas, initialSettings.camera, cameraView)
     let viewer: Viewer | undefined
     const uninstallShots = new URLSearchParams(location.search).has('shots')
       ? installShotsHook({
@@ -177,8 +191,8 @@
               load(entry.name, entry.document)
             }),
           apply: (view) => {
-            controls.set(view.camera)
-            cameraMode = view.camera.mode
+            controls.set(view.camera, view.view)
+            cameraView = view.view
             sunElevation = view.sunElevation
             sunBearing = view.sunBearing
             exposureValue = view.exposureValue
@@ -206,14 +220,17 @@
         latest === undefined
           ? undefined
           : [...latest].map(([pass, ms]) => `${pass} ${ms.toFixed(2)} ms`).join(', ')
+      const state = lastFrame?.state
+      readouts = state === undefined ? [] : ships.map((ship) => shipReadout(ship, state))
     }, 500)
     const start = async (target: HTMLCanvasElement): Promise<void> => {
       try {
         const started = await startViewer(target, (seconds) => {
           frames.drawn()
-          if (controls.camera.mode !== cameraMode) controls.setMode(cameraMode)
-          controls.update(seconds)
+          if (controls.view !== cameraView) controls.setView(cameraView)
           const slot = readFrame()
+          const followed = ships[0]
+          controls.update(seconds, followed === undefined || slot === undefined ? undefined : shipPosition(followed, slot.state))
           return {
             settings: {
               sunElevation: toRadians(sunElevation),
@@ -227,6 +244,8 @@
             tick: slot?.tick ?? 0,
             oceanDebug: { band, cascades, wireframe, foam },
             markers: slot?.markers ?? noMarkers,
+            ships,
+            slot,
           }
         })
         if (stopped) started.stop()
@@ -282,6 +301,16 @@
       <p class="error" data-readout="load-error">{problem}</p>
     {/if}
 
+    {#each readouts as readout (readout.instance)}
+      <h1>Ship {readout.instance}</h1>
+      <dl data-readout="ship">
+        {#each readout.rows as row (row.label)}
+          <dt>{row.label}</dt>
+          <dd>{row.value}</dd>
+        {/each}
+      </dl>
+    {/each}
+
     <h1>Scenario</h1>
     <label>
       <span>Showcase</span>
@@ -320,15 +349,16 @@
     </label>
     <label>
       <span>Camera</span>
-      <select bind:value={cameraMode}>
-        <option value="orbit">Orbit the origin</option>
+      <select bind:value={cameraView}>
+        <option value="follow" disabled={ships.length === 0}>Follow the ship</option>
+        <option value="orbit">Orbit a fixed point</option>
         <option value="free">Free flight</option>
       </select>
     </label>
     <p class="hint">
-      {cameraMode === 'orbit'
-        ? 'Drag to orbit, scroll to zoom.'
-        : 'Drag to look. W, A, S and D fly, Q and E sink and climb, Shift goes faster.'}
+      {cameraView === 'free'
+        ? 'Drag to look. W, A, S and D fly, Q and E sink and climb, Shift goes faster.'
+        : 'Drag to orbit, scroll to zoom.'}
     </p>
     <label class="toggle">
       <input type="checkbox" bind:checked={band} />

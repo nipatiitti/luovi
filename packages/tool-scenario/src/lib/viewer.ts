@@ -9,7 +9,8 @@ import {
   whitecaps,
 } from '@luovi/data'
 import { createOceanSurface, type OceanDebug } from '@luovi/render-ocean'
-import { acquireGpu, createSceneRenderer, type RenderSettings } from '@luovi/render-scene'
+import { acquireGpu, createSceneRenderer, type RenderSettings, type SceneLayer } from '@luovi/render-scene'
+import { createShipRenderer, type DrawnShip, type ShipSlot } from '@luovi/render-ship'
 
 /** One frame's input to the renderer: what the viewer chose and what the simulation shows. */
 export interface ViewerFrame {
@@ -23,6 +24,10 @@ export interface ViewerFrame {
   readonly oceanDebug: OceanDebug
   /** xyz per probe marker in world metres. */
   readonly markers: Float32Array<ArrayBuffer>
+  /** The loaded world's ships; a new array means a new load and new geometry. */
+  readonly ships: readonly DrawnShip[]
+  /** The published slot the ships are drawn from; absent before the first load. */
+  readonly slot: ShipSlot | undefined
 }
 
 export interface Viewer {
@@ -36,8 +41,8 @@ export interface Viewer {
 /**
  * Acquires the GPU, precomputes the atmosphere and draws every animation frame with whatever `frame` returns, so a
  * panel edit shows on the next frame. The canvas backing store follows its CSS size in device pixels. The sea surface
- * comes from render-ocean and joins render-scene's frame as a layer, which only a tool may wire, since neither renderer
- * imports the other.
+ * comes from render-ocean and the ships from render-ship, and both join render-scene's frame as layers, which only a
+ * tool may wire, since no renderer imports another.
  */
 export const startViewer = async (
   canvas: HTMLCanvasElement,
@@ -54,6 +59,7 @@ export const startViewer = async (
     surfaceTension: balticWater.surfaceTension,
     waterDensity: balticWater.density,
   })
+  const shipRenderer = createShipRenderer(renderer.layerTarget)
   const limit = gpu.device.limits.maxTextureDimension2D
 
   const resize = new ResizeObserver(([entry]) => {
@@ -65,6 +71,7 @@ export const startViewer = async (
   resize.observe(canvas, { box: 'device-pixel-content-box' })
 
   let sea: SeaDescription | null = null
+  let ships: readonly DrawnShip[] = []
   let handle = 0
   let last: number | undefined
   const tick = (now: number): void => {
@@ -75,9 +82,23 @@ export const startViewer = async (
       sea = next.sea
       ocean.setSea(sea)
     }
+    if (next.ships !== ships) {
+      ships = next.ships
+      shipRenderer.setShips(ships)
+    }
+    const { slot } = next
+    const shipLayer: SceneLayer = {
+      prepare: (view) => {
+        if (slot !== undefined) shipRenderer.prepare(view, slot)
+      },
+      draw: (pass, sceneGroups) => {
+        if (slot !== undefined) shipRenderer.draw(pass, sceneGroups)
+      },
+    }
     renderer.render(next.settings, {
       markers: next.markers,
       crest: ocean.crest,
+      layers: [shipLayer],
       sea: {
         prepare: (view) => {
           ocean.prepare({ ...view, tick: next.tick, roughnessLength: next.roughnessLength, debug: next.oceanDebug })
@@ -110,6 +131,7 @@ export const startViewer = async (
       cancelAnimationFrame(handle)
       resize.disconnect()
       ocean.destroy()
+      shipRenderer.destroy()
       renderer.destroy()
       gpu.device.destroy()
     },
