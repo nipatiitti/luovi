@@ -1,5 +1,13 @@
 import type { SeaDescription } from '@luovi/core'
-import { balticOptics, brunetonAtmosphere, coxMunk, foamDecayTime, foamReflectance, whitecaps } from '@luovi/data'
+import {
+  balticOptics,
+  balticWater,
+  brunetonAtmosphere,
+  coxMunk,
+  foamDecayTime,
+  foamReflectance,
+  whitecaps,
+} from '@luovi/data'
 import { createOceanSurface, type OceanDebug } from '@luovi/render-ocean'
 import { acquireGpu, createSceneRenderer, type RenderSettings } from '@luovi/render-scene'
 
@@ -43,6 +51,8 @@ export const startViewer = async (
     foamReflectance,
     foamDecayTime,
     whitecaps,
+    surfaceTension: balticWater.surfaceTension,
+    waterDensity: balticWater.density,
   })
   const limit = gpu.device.limits.maxTextureDimension2D
 
