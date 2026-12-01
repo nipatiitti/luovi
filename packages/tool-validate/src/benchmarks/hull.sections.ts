@@ -1,7 +1,7 @@
 // The section tables and the buoyancy they carry (ADR 0014): the added mass solve on the two shapes with a closed form,
 // and the H-boat's displaced volume and righting arms against her class model's own hydrostatics.
 
-import type { HullBlock } from '@luovi/core'
+import { type HullBlock, resolveLoad } from '@luovi/core'
 import { PI } from '@luovi/core/math'
 import { hboatReference, ships } from '@luovi/data'
 import { attitudeOf, prepareSections, READOUT, SECTION, SECTION_STRIDE } from '@luovi/sim-world'
@@ -41,14 +41,15 @@ const measure = (harness: Harness): Measurement => {
   const atClassFlotation = attitudeOf(sailingHull, { z: sailing.waterlineAtOrigin, trim: sailing.trimDegrees * DEGREE })
   const atDesign = holdAt(sailingHull, sea, towedAt(0, 0, 0, atClassFlotation.height, atClassFlotation.pitch))
   values.displacedVolume = (atDesign[READOUT.buoyancy] ?? 0) / (sailing.waterDensity * gravity)
-  logs.sailingLoadMass = sailingHull.load.mass
+  logs.sailingLoadMass = resolveLoad(ships.hboat, sailing.loadCondition).mass
   logs['sailingLoadMass.classModel'] = sailing.mass
 
   // The weighed boat floating free at each heel in the class model's sea water.
   const water = flatWater({ ...sea.constants, waterDensity: rightingArms.waterDensity })
   const weighed = shipHull(ships.hboat, rightingArms.loadCondition)
-  const weight = weighed.load.mass * gravity
-  logs.weighedLoadMass = weighed.load.mass
+  const weighedMass = resolveLoad(ships.hboat, rightingArms.loadCondition).mass
+  const weight = weighedMass * gravity
+  logs.weighedLoadMass = weighedMass
   for (const { heelDegrees, arm: classArm } of rightingArms.curve.filter((point) =>
     LOGGED_HEELS.has(point.heelDegrees),
   )) {

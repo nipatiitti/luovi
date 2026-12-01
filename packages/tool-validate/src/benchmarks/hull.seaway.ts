@@ -4,7 +4,7 @@
 // models peaked: their pitch radius of gyration was 0.245 of the overall length, the H-boat's is smaller, so her peak
 // lies at a shorter wave and the value at L / 0.58 compared her off her peak with theirs on it.
 
-import { TICKS_PER_SECOND } from '@luovi/core'
+import { resolveLoad, TICKS_PER_SECOND } from '@luovi/core'
 import { max, min, PI, sqrt } from '@luovi/core/math'
 import { hboatReference, ships } from '@luovi/data'
 import { BODY, type EnvironmentQuery, type PreparedHull } from '@luovi/sim-world'
@@ -40,6 +40,8 @@ interface Response {
 
 const respond = (
   hull: PreparedHull,
+  /** kg, the load's: the carriage's gain is set on it. */
+  mass: number,
   rest: Float64Array,
   environment: EnvironmentQuery,
   speed: number,
@@ -47,7 +49,6 @@ const respond = (
 ): Response => {
   const state = rest.slice()
   state[BODY.u] = speed
-  const mass = hull.load.mass
   const dt = 1 / (TICKS_PER_SECOND * SUBSTEPS)
   const seconds = SETTLE + ENCOUNTERS * period
   let integral = 0
@@ -86,8 +87,9 @@ const measure = (harness: Harness): Measurement => {
   const speed = FROUDE * sqrt(gravity * length)
   const amplitude = STEEPNESS * length
   const hull = shipHull(ships.hboat, hboatReference.sailing.loadCondition)
+  const { mass } = resolveLoad(ships.hboat, hboatReference.sailing.loadCondition)
   const rest = atRest(hull, constants)
-  const calm = respond(hull, rest, flatWater(constants), speed, 1)
+  const calm = respond(hull, mass, rest, flatWater(constants), speed, 1)
   logs.calmTow = calm.tow
 
   let pitchPeak = 0
@@ -97,7 +99,7 @@ const measure = (harness: Harness): Measurement => {
     const k = (2 * PI) / waveLength
     const encounter = sqrt(gravity * k) + k * speed
     const wave = regularWave({ amplitude, length: waveLength, heading: HEAD_SEAS }, constants)
-    const response = respond(hull, rest, wave, speed, (2 * PI) / encounter)
+    const response = respond(hull, mass, rest, wave, speed, (2 * PI) / encounter)
     const pitch = (response.pitchAmplitude * length) / (2 * PI * amplitude)
     const added = (response.tow - calm.tow) / (waterDensity * gravity * length * amplitude * amplitude)
     const id = `ratio${String(ratio)}`
