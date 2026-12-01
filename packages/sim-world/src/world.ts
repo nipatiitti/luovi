@@ -5,11 +5,11 @@ import {
   type EffectiveScenario,
   type EnvironmentQuery,
   type Input,
-  layoutFor,
   parseInput,
   parseScenario,
   type SeaDescription,
   STATE_HEADER,
+  STATE_HEADER_LENGTH,
   STATE_VERSION,
   type StateLayout,
 } from '@luovi/core'
@@ -28,9 +28,9 @@ import {
 export interface World {
   readonly tick: number
   readonly layout: StateLayout
-  /** Live; the header only in step 1 (state version, tick, ship count), and step() writes the tick into it. */
+  /** Live; the header (state version, tick, ship count), and step() writes the tick into it. */
   readonly state: Float64Array
-  /** Live; empty in step 1. */
+  /** Live; empty while the world holds no ships. */
   readonly derived: Float64Array
   /** A pure function of the effective environment, the tick and the points; a new one after an environment input. */
   readonly environment: EnvironmentQuery
@@ -111,7 +111,7 @@ export const loadWorld = (document: unknown): World => {
     throw new ContractError(
       'scenario',
       'ships',
-      `Expected no ships: ships are simulated from step 2 of the build, got ${String(scenario.ships.length)}`,
+      `Expected no ships: this build of sim-world does not simulate ships, got ${String(scenario.ships.length)}`,
     )
   }
   const gravity = standardGravity.value
@@ -119,7 +119,12 @@ export const loadWorld = (document: unknown): World => {
   let sea = buildOrRefuse(effective.environment, gravity, scenario.seed, SCENARIO_SEA)
   let environment = createEnvironmentQuery(effective.environment, sea, gravity)
   let phases = new Float64Array(sea?.components.count ?? 0)
-  const layout = layoutFor([], effective.settings)
+  const layout: StateLayout = {
+    state: { length: STATE_HEADER_LENGTH, header: STATE_HEADER },
+    derived: { length: 0 },
+    slot: { length: STATE_HEADER_LENGTH, derivedOffset: STATE_HEADER_LENGTH },
+    ships: [],
+  }
 
   const state = new Float64Array(layout.state.length)
   state[STATE_HEADER.version] = STATE_VERSION
@@ -165,7 +170,7 @@ export const loadWorld = (document: unknown): World => {
       throw new ContractError(
         'input',
         'kind',
-        `Control inputs are applied from step 2 of the build, when ships are simulated; got one for ${input.ship}.${input.control}`,
+        `Expected an environment input: this build of sim-world does not simulate ships, got a control input for ${input.ship}.${input.control}`,
       )
     }
     const stamped = { ...input, tick: at }

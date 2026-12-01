@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "seed": 4,
   "environment": {
     "wind": { "vector10m": [27, 0] },

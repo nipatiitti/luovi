@@ -31,7 +31,7 @@ export const KNOT = 1852 / 3600
 export const SUBSTEPS = 4
 
 /** A scenario with no sea, no wind and no ships: loaded only for the water constants sim-world applies by default. */
-const CALM_SCENARIO = { version: 1, seed: 1, environment: { wind: { vector10m: [0, 0] }, depth: 60 }, ships: [] }
+const CALM_SCENARIO = { version: 2, seed: 1, environment: { wind: { vector10m: [0, 0] }, depth: 60 }, ships: [] }
 
 /** The scenario default water and air constants (Baltic water from @luovi/data), as sim-world applies them. */
 export const defaultConstants = (harness: Harness): EnvironmentQuery['constants'] => {

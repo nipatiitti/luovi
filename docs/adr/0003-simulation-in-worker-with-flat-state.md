@@ -28,3 +28,12 @@ Decided by the Worker and state buffer handoff ticket ([#12](https://github.com/
 ## Status note, 2026-11-17
 
 The four lag doubles per lifting surface in the layout above belong to the retired lattice of ADR 0007. Under `docs/adr/0014` the hull carries per-section water state instead (attachment, shed wake and four wave-making memory numbers per section). The layout is redone with the ship data contract, which waits until after sail physics; the flat buffer and the Worker are unchanged.
+
+## Amendment, 2026-12-01: ship contract v2
+
+Decided with the ship definition contract, version 2, recorded in [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md). The flat buffer, the Worker and the handoff are unchanged; the layout's ship regions are redone, and `STATE_VERSION` is 2.
+
+- The regions per ship belong to the models: the controls (target and current, the definition's controls first and then the composed rig's), the hull law's own state and the rig's own state, each as long as its model says. The rigid body is no region of its own: it is held as the hull law holds it, at the head of its state. The lag states, rod segments and coarse cloth of the list above are gone with the models they belonged to.
+- The derived buffer carries per ship the hull law's readout, the rig's loads, the line tensions, the rig node positions and the strip corners.
+- `core` describes the regions (`StateLayout`); `sim-world` computes the layout at load from the models' own lengths, so `core` no longer has a function from definitions to a layout.
+- "Every sail in a definition is always cloth in state" becomes: every sail of the sail sets a scenario bends on is always cloth. The sail sets are chosen at load and are reload-only, as a load condition is; there is still no hoisted or furled flag.

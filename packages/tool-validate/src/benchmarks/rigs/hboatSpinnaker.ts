@@ -96,8 +96,8 @@ export const hboatSpinnakerRig: RigDefinitionInput = {
   ],
   controls: [
     ...kept(hboatRig.controls),
-    { id: 'guy', min: 3.4, max: 7, rest: 5.6, rate: hand },
-    { id: 'foreguy', min: 1, max: 5, rest: 2.5, rate: hand },
-    { id: 'spinnakerSheet', min: 0.5, max: 9, rest: 4, rate: hand },
+    { id: 'guy', kind: 'line', min: 3.4, max: 7, rest: 5.6, rate: hand },
+    { id: 'foreguy', kind: 'line', min: 1, max: 5, rest: 2.5, rate: hand },
+    { id: 'spinnakerSheet', kind: 'line', min: 0.5, max: 9, rest: 4, rate: hand },
   ],
 }

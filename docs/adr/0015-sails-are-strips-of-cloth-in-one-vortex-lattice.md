@@ -55,3 +55,7 @@ Judged by feel and order of magnitude (ADR 0010 status note). The gates run in `
 - A full-rigged ship (three masts, five sails a mast, staysails) is untested; the lattice is a dense solve, so its cost grows with the cube of the strip count.
 - What the rig needs from the wind query (from the ocean review, pull request 65): the wind profile's height should be measured from the local water surface, not the mean level, or the foot of a sail in a storm sea reads no wind a fifth of the time; and the roughness length should grow with the wind. The rig's own pitch, roll and surge are already in the flow each strip meets, because the stepper takes the hull's velocity and turning rate.
 - The section law rests on figures read from page images, not on tables (see `sailAero.ts`), and past 12 degrees it is a compromise between sections measured between walls and one full-scale rig.
+
+## Amendment, 2026-12-01: the ship data contract
+
+The consequence above that waited for the ship definition (#56) is met by [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md). The rig block is a base and named sail sets in this ADR's vocabulary, merged by `composeRig` into the rig definition `sim-rig` reads; the mirror height is the hull block's deck height; the strips per sail are the scenario's `sailStrips`, which replaced the cloth grid's rows, beside `rigSubsteps`. Line and slide controls name their kind. The H-boat's rig is authored once in `data` with the jib and the spinnaker as sail sets, and the class's measured spinnaker replaces the estimated one.

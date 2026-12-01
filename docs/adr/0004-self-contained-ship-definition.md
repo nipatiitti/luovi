@@ -11,3 +11,7 @@ A ship definition carries by value everything the simulation reads: regression c
 ## Amendment, 2026-10-22
 
 Decided by the bake pipeline ticket ([#10](https://github.com/nipatiitti/luovi/issues/10)), recorded in [ADR 0009](0009-baked-ship-data-from-tool-bake-in-one-data-package.md). All ships live in one `data` package that exports a static record of definitions keyed by id. That record is a TypeScript import, not the registry this decision rejected: there is no resolver, no second schema, and `sim-world` still receives one validated object. The "bake time" at which shared tables are imported is the run of `tool-bake`.
+
+## Amendment, 2026-12-01: what a definition carries
+
+Decided with the ship definition contract, version 2, recorded in [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md). A definition is still self-contained and derives nothing at load that it ships, but what it carries changed with ADR 0014 and ADR 0015: no regression coefficient tables, sail polars or added mass and damping. It carries the hull's stations and blades, the wave drag table the bake computed, the deck height, the rig as a base and named sail sets, mass items, load conditions, tunings, the controls of the hull and its load, and the provenance record. The section tables and the added masses the hull law prepares are computed from the stations at load, as the lattice inverses once were.

@@ -29,19 +29,27 @@ The comparison of one measured number with a benchmark's target and tolerance th
 _Avoid_: Assertion, check (bare), threshold
 
 **Sail polar**:
-A sail class's pressure coefficient as a function of local angle of attack across the full ±180°.
+A sail class's pressure coefficient as a function of local angle of attack across the full ±180°, which the first sail plan put on every cloth triangle. Retired by ADR 0015: a sail is strips of cloth in one vortex lattice.
 _Avoid_: Polar (bare), Cp curve, aero curve
 
 **Ship definition**:
-The static, self-contained description of one ship that the simulation loads: hull, lifting surfaces, hydro coefficients, mass, rig, sails and controls, every empirical number cited or flagged as an estimate.
+The static, self-contained description of one ship that the simulation loads, baked from its authored source: the hull's stations and blades with its wave drag table and deck height, the rig as a base and sail sets, mass items, load conditions, tunings, the controls of the hull and its load, and the provenance record, every empirical number cited or flagged as an estimate (ADR 0016).
 _Avoid_: Ship model, boat definition, ship spec
 
 **Solid**:
-One closed section stack of the hull, such as the canoe solid, the keel solid or the cockpit void. A ship's hull is a set of solids.
+One closed section stack of the hull, such as the canoe solid, the keel solid or the cockpit void, as the first baked form had it. Retired by ADR 0016: a hull is its stations and blades.
 _Avoid_: Body, hull body, mesh, part
 
+**Station**:
+One transverse section of a hull as its definition holds it: a body x and the half outline from the keel on the centreplane to the top of the side, in the drawing's frame. A hull is its stations, bow first, and its blades.
+_Avoid_: Frame, section (for the stored outline), slice (a slice is water)
+
+**Blade**:
+A thin body on the centreplane below the canoe body, such as a fin keel, a skeg or a rudder: a lower edge, a greatest half thickness and, on one that turns, a hinge. The helm is a pivot control on a blade.
+_Avoid_: Appendage (as a type), foil, lifting surface
+
 **Baked**:
-Derived ship data that the bake tool produces from authored sources and that is committed, such as the uniform section stacks the simulation reads. The simulation reads nothing else.
+Derived ship data that the bake tool produces from authored sources and that is committed, such as a hull's stations and its wave drag table. The simulation reads nothing else.
 _Avoid_: Compiled, lofted, generated
 
 **Authored source**:
@@ -57,23 +65,31 @@ A comparison the bake makes between a figure it lofted and the printed figure th
 _Avoid_: Validation, sanity check, test
 
 **Lifting surface**:
-A planform the side-force model acts on: a fin, a rudder, or the submerged hull itself for an integral keel.
+A planform the side-force model acted on: a fin, a rudder, or the submerged hull itself for an integral keel. Retired by ADR 0014: the section law acts on the hull's stations and its blades.
 _Avoid_: Foil, appendage (as a synonym), wing
 
 **Rig node**:
 A named attach point in a ship's rig namespace: a fixed point on the hull or a spar, or a sail corner that moves with the cloth. Lines run between rig nodes.
 _Avoid_: Attach point, anchor, vertex
 
+**Sail set**:
+A named part of a ship's rig that bending on a sail adds to the base rig, such as a jib with its sheets and cars or a spinnaker with its pole, guy and sheet. A scenario's ship instance names the sail sets bent on; a set not bent on is not aboard.
+_Avoid_: Sail plan, sail configuration, wardrobe
+
 **Control**:
-A named endpoint of a ship definition that an input can set: a pivot angle, a running line's length, a slide position or a movable mass. Controls never describe a sailing state.
+A named endpoint of a ship that an input can set, by a dotted id unique across the ship: a blade's pivot angle, a running line's length, a slide node's fraction or a mass item's place between two positions, each with a range, a rest value and a cited rate. Line and slide controls are declared in the rig part they act in. Controls never describe a sailing state.
 _Avoid_: Input (for the endpoint itself), command, actuator
 
+**Mass item**:
+One thing aboard with its mass, its centre and its inertia about that centre, cited, such as the keel, the corrector lead or the crew. No mass item repeats a part the rig carries.
+_Avoid_: Weight item, mass entry, component
+
 **Load condition**:
-A named selection of a ship's mass items with optional mass overrides, such as measurement trim or sailing trim with crew. A scenario names one.
+A named set of a ship's mass items, such as the weighed boat or the boat sailing with her crew. Its rigid body is those items and the base rig's spars fixed to the hull. A scenario names one.
 _Avoid_: Loading, trim (bare), displacement condition
 
 **Tuning**:
-A named set of standing-rigging pretensions for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one.
+A named set of fixed line lengths and rig control rest values for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one; its authored source keeps the guide's gauge readings raw.
 _Avoid_: Rig setup, preset, trim (bare)
 
 **Golden vector**:
@@ -113,27 +129,31 @@ The static sea data the simulation hands the renderer: the wave components, the 
 _Avoid_: Ocean state, spectrum (for the whole), wave data
 
 **Rest hydrostatics**:
-The canoe body's upright hydrostatics at a load condition's static equilibrium, computed once at load, that a resistance regression reads. Heel and running trim never change them.
+The canoe body's upright hydrostatics at a load condition's static equilibrium, computed once at load, that a resistance regression read. Retired by ADR 0014 with the regression; what a load floats at is its rest attitude.
 _Avoid_: Regression inputs, static hydrostatics, design hydrostatics
 
+**Rest attitude**:
+The sinkage, heel and trim at which a load condition floats at rest in still water, solved at load from its mass properties and the hull's stations. A scenario's ship starts from it.
+_Avoid_: Flotation, design waterline, static equilibrium (for the attitude)
+
 **Stall weight**:
-A lifting surface's share of its attached-flow lift, one below its stall onset angle and zero past its stall end angle, on the local inflow angle. Lift and cross-flow are summed, never switched.
+A lifting surface's share of its attached-flow lift, one below its stall onset angle and zero past its stall end angle, on the local inflow angle. Retired by ADR 0014: a blade's attachment is the section law's own state.
 _Avoid_: Blend weight, VLM weight, lift fraction
 
 **Appendage polar**:
-A lifting surface's normal-force coefficient over the full 0 to 90 degrees of local inflow angle, indexed by effective aspect ratio, carrying the separated range that attached-flow lift cannot.
+A lifting surface's normal-force coefficient over the full 0 to 90 degrees of local inflow angle, indexed by effective aspect ratio, carrying the separated range that attached-flow lift cannot. Retired by ADR 0014: the section law gives a blade its separated range.
 _Avoid_: Plate law, bluff-plate coefficient, stall polar
 
 **Carry-over**:
-The continuation of a fin's lattice through the canoe body up to the waterline, so the hull carries the fin's root circulation.
+The continuation of a fin's lattice through the canoe body up to the waterline, so the hull carried the fin's root circulation. Retired by ADR 0014 with the lattice.
 _Avoid_: Hull lattice (for a fin keel), extended keel, hull lift
 
 **Heel bin**:
-One heel angle at which a ship's lattice is built and solved at load; a tick blends the two neighbouring bins.
+One heel angle at which a ship's lattice was built and solved at load; a tick blended the two neighbouring bins. Retired by ADR 0014 with the lattice.
 _Avoid_: Heel step, heel sample, roll bin
 
 **Basis solution**:
-The strip forces of a lattice for one unit kinematic input, precomputed at load, so a tick's force is a weighted sum of basis solutions instead of a solve.
+The strip forces of a lattice for one unit kinematic input, precomputed at load, so a tick's force was a weighted sum of basis solutions instead of a solve. Retired by ADR 0014 with the lattice.
 _Avoid_: Mode, influence vector, unit response
 
 **Coarse cloth**:
@@ -173,15 +193,15 @@ One of the equal solver steps a tick is divided into for the rig; the count is a
 _Avoid_: Iteration, inner step, sub-tick
 
 **Pressure relief**:
-The free-surface correction that removes the side force a rigid-wall image over-predicts near the waterline, applied per strip by depth and chord.
+The free-surface correction that removed the side force a rigid-wall image over-predicts near the waterline, applied per strip by depth and chord. Retired by ADR 0014 with the lattice.
 _Avoid_: Free-surface factor, image correction, waterline loss
 
 **State buffer**:
-The flat array of doubles that is a simulation's complete integrator state at one tick: a header, then every ship's rigid body, controls, lag states, particles, rod segments and coarse cloth. Resuming from it and the effective scenario continues the simulation identically.
+The flat array of doubles that is a simulation's complete integrator state at one tick: a header, then every ship's controls (target and current), the hull law's state and the rig's state (ADR 0016). Resuming from it and the effective scenario continues the simulation identically.
 _Avoid_: State vector, world state, sim state
 
 **Derived buffer**:
-The flat array the simulation fills each tick with what it computed from state and never feeds back, such as module forces, line tensions and sail pressures. Renderers and benchmarks read it; nothing resumes from it.
+The flat array the simulation fills each tick with what it computed from state and never feeds back, such as the hull's readout, the rig's loads, line tensions, rig node positions and strip corners. Renderers and benchmarks read it; nothing resumes from it.
 _Avoid_: Telemetry, debug buffer, outputs
 
 **Input**:
@@ -205,7 +225,7 @@ The part of a benchmark that produces inputs during a run, such as a rudder cont
 _Avoid_: Autopilot, controller (for the whole), optimiser
 
 **Load report**:
-What the simulation computed about a ship once at load and exposes for reading: rest hydrostatics, regression inputs against their bounds, derivatives, sizes and check values. Benchmarks and tools read it; nothing feeds back from it.
+What the simulation computed about a ship once at load and exposes for reading: the rest attitude and its hydrostatics, the load condition's mass properties, the definition hash and the bake check values. Benchmarks and tools read it; nothing feeds back from it.
 _Avoid_: Debug output, load log, diagnostics
 
 **Recording**:

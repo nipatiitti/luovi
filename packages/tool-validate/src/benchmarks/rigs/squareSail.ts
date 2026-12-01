@@ -95,11 +95,11 @@ export const squareSailRig: RigDefinitionInput = {
   ],
   controls: [
     // At rest the yard is square and both braces just taut: a yard free to swing would turn its sail out of the wind.
-    { id: 'bracePort', min: 6, max: 16, rest: 12.2, rate: hand },
-    { id: 'braceStarboard', min: 6, max: 16, rest: 12.2, rate: hand },
-    { id: 'sheetPort', min: 2, max: 12, rest: 4.7, rate: hand },
-    { id: 'sheetStarboard', min: 2, max: 12, rest: 4.7, rate: hand },
-    { id: 'tackPort', min: 2, max: 12, rest: 6, rate: hand },
-    { id: 'tackStarboard', min: 2, max: 12, rest: 6, rate: hand },
+    { id: 'bracePort', kind: 'line', min: 6, max: 16, rest: 12.2, rate: hand },
+    { id: 'braceStarboard', kind: 'line', min: 6, max: 16, rest: 12.2, rate: hand },
+    { id: 'sheetPort', kind: 'line', min: 2, max: 12, rest: 4.7, rate: hand },
+    { id: 'sheetStarboard', kind: 'line', min: 2, max: 12, rest: 4.7, rate: hand },
+    { id: 'tackPort', kind: 'line', min: 2, max: 12, rest: 6, rate: hand },
+    { id: 'tackStarboard', kind: 'line', min: 2, max: 12, rest: 6, rate: hand },
   ],
 }

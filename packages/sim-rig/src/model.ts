@@ -7,7 +7,7 @@ import { PI, sqrt } from '@luovi/core/math'
 // boom's middle, a sheet through a car and a luff in a bent mast are all the same arithmetic.
 
 export interface RigOptions {
-  /** Strips of cloth per sail from foot to head (the scenario's clothGrid.rows). */
+  /** Strips of cloth per sail from foot to head (the scenario's settings.sailStrips). */
   readonly rows: number
   /** kg/m^3. */
   readonly airDensity: number

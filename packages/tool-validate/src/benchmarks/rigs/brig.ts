@@ -185,14 +185,14 @@ const mast = (name: string, x: number): RigDefinitionInput => {
       },
     ],
     controls: [
-      { id: id('CourseBracePort'), min: 6, max: 18, rest: squareCourse.port, rate: hand },
-      { id: id('CourseBraceStarboard'), min: 6, max: 18, rest: squareCourse.starboard, rate: hand },
-      { id: id('TopsailBracePort'), min: 10, max: 22, rest: squareTopsail.port, rate: hand },
-      { id: id('TopsailBraceStarboard'), min: 10, max: 22, rest: squareTopsail.starboard, rate: hand },
-      { id: id('SheetPort'), min: 2, max: 12, rest: 4.7, rate: hand },
-      { id: id('SheetStarboard'), min: 2, max: 12, rest: 4.7, rate: hand },
-      { id: id('TackPort'), min: 2, max: 12, rest: 6, rate: hand },
-      { id: id('TackStarboard'), min: 2, max: 12, rest: 6, rate: hand },
+      { id: id('CourseBracePort'), kind: 'line', min: 6, max: 18, rest: squareCourse.port, rate: hand },
+      { id: id('CourseBraceStarboard'), kind: 'line', min: 6, max: 18, rest: squareCourse.starboard, rate: hand },
+      { id: id('TopsailBracePort'), kind: 'line', min: 10, max: 22, rest: squareTopsail.port, rate: hand },
+      { id: id('TopsailBraceStarboard'), kind: 'line', min: 10, max: 22, rest: squareTopsail.starboard, rate: hand },
+      { id: id('SheetPort'), kind: 'line', min: 2, max: 12, rest: 4.7, rate: hand },
+      { id: id('SheetStarboard'), kind: 'line', min: 2, max: 12, rest: 4.7, rate: hand },
+      { id: id('TackPort'), kind: 'line', min: 2, max: 12, rest: 6, rate: hand },
+      { id: id('TackStarboard'), kind: 'line', min: 2, max: 12, rest: 6, rate: hand },
     ],
   }
 }

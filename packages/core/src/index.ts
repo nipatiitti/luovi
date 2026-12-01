@@ -14,6 +14,7 @@ export {
   type Environment,
   MAX_BAND_COMPONENTS,
   EnvironmentSchema,
+  migrateScenario,
   parseScenario,
   SCENARIO_VERSION,
   type Scenario,
@@ -43,22 +44,49 @@ export {
   RecordingSchema,
 } from './contracts/input.ts'
 export {
+  composeRig,
   type Line,
-  LineSchema,
   parseRig,
+  type RigBlock,
   type RigControl,
-  RigControlSchema,
   type RigDefinition,
   type RigDefinitionInput,
-  RigDefinitionSchema,
   type RigNode,
-  RigNodeSchema,
+  type RigPart,
   type Sail,
   type SailEdge,
-  SailSchema,
   type Spar,
-  SparSchema,
+  type Tuning,
 } from './contracts/rig.ts'
+export { type InertiaTensor, type LoadCondition, type MassItem, type MassProperties } from './contracts/mass.ts'
+export {
+  type Blade,
+  type HullBlock,
+  type HullControl,
+  type HullStation,
+  parseShip,
+  type Provenance,
+  resolveLoad,
+  SHIP_VERSION,
+  type ShipControl,
+  type ShipDefinition,
+  ShipDefinitionSchema,
+  type Source,
+  type WaveDragTable,
+} from './contracts/ship.ts'
+export {
+  type AuthoredShip,
+  AuthoredShipSchema,
+  parseAuthoredShip,
+  type ParsedAuthoredShip,
+} from './contracts/authored.ts'
 export type { EnvironmentConstants, EnvironmentQuery } from './contracts/environment.ts'
 export type { SeaDescription, SpectrumParameters, WaveComponents } from './contracts/sea.ts'
-export { layoutFor, type ShipDefinition, STATE_HEADER, STATE_VERSION, type StateLayout } from './contracts/layout.ts'
+export {
+  type Region,
+  type ShipRegions,
+  STATE_HEADER,
+  STATE_HEADER_LENGTH,
+  STATE_VERSION,
+  type StateLayout,
+} from './contracts/layout.ts'

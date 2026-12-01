@@ -29,3 +29,10 @@ The owner decided in the unified physics session that "good enough" is judged to
 ## Status note, 2026-12-01
 
 For the hull benchmarks the owner settled how gates are restated: a gate holds a research number with a stated tolerance, a miss whose effect on handling is minimal has its band widened with the effect stated in its comment, and a miss a player could notice is hunted (`docs/adr/0014`, amendment of 2026-12-01). Sail benchmarks wait for sail physics.
+
+## Amendment, 2026-12-01: scenario version 2 and the load report
+
+Decided with the ship definition contract, version 2, recorded in [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md).
+
+- The scenario is version 2. Settings are the strip count per sail (`sailStrips`, the cloth grid's old rows) and the rig substep count; the cloth grid's columns and the lattice self-check flag are gone with the models that read them. A ship instance names the sail sets bent on and no longer overrides a cloth grid. `migrateScenario` in `core` reads a version 1 document as version 2, and the reference seas are version 2 documents. Inputs and recordings carry the same version.
+- The load report no longer lists regression inputs against their bounds, lattice derivatives and sizes or a basis self-check error, which belonged to the retired models. Per ship it gives the rest attitude and its hydrostatics, the mass properties of the load condition, the definition hash and the provenance's bake check values.

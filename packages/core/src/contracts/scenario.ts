@@ -1,13 +1,14 @@
 import * as v from 'valibot'
 import { type CitedValue, CitedValueSchema } from '../cited.ts'
+import { ContractError } from './error.ts'
 import { parseContract } from './parse.ts'
 
-// Scenario contract version 1 (ADR 0010, #11). Core checks shape and the structural defaults that are design choices;
-// empirical defaults and ranges (gamma, the Baltic water and air, the open-sea z0) come from data and are applied and
-// checked by sim-world, so no measured number lives here.
+// Scenario contract version 2 (ADR 0010, ADR 0016). Core checks shape and the structural defaults that are design
+// choices; empirical defaults and ranges (gamma, the Baltic water and air, the open-sea z0) come from data and are
+// applied and checked by sim-world, so no measured number lives here.
 
 /** The contract version; inputs and recordings carry the same one (input.ts says why). */
-export const SCENARIO_VERSION = 1
+export const SCENARIO_VERSION = 2
 /** The band is summed per query point every tick, so its component count is a CPU cost, not a free choice. */
 export const MAX_BAND_COMPONENTS = 48
 
@@ -90,40 +91,62 @@ export const EnvironmentSchema = v.strictObject({
   air: v.optional(v.strictObject({ density: PositiveCitedSchema })),
 })
 
-const ClothGridSchema = v.strictObject({ rows: integerAtLeast(2), cols: integerAtLeast(2) })
-
 export const SettingsSchema = v.strictObject({
-  clothGrid: v.optional(ClothGridSchema, { rows: 6, cols: 6 }),
+  /** Strips of cloth per sail from foot to head (ADR 0015). */
+  sailStrips: v.optional(integerAtLeast(2), 6),
+  /** Equal solver steps a tick is divided into for the rig. */
   rigSubsteps: v.optional(integerAtLeast(1), 16),
-  vlm: v.optional(v.strictObject({ verifyBasis: v.optional(v.boolean(), false) }), {}),
 })
 
 const id = v.pipe(v.string(), v.nonEmpty())
 
-/** Schema only in step 1 (#11). Body frame x forward, y port, z up. */
+/** One ship in the scenario. Body frame x forward, y port, z up. */
 export const ShipInstanceSchema = v.strictObject({
   definition: id,
   /** Defaults to the definition id. */
   instance: v.optional(id),
   loadCondition: id,
   tuning: id,
+  /** The sail sets bent on, merged onto the base rig in this order; empty is the base rig alone. */
+  sailSets: v.array(id),
   /** m, m, and rad about world z from east, counter-clockwise. */
   pose: v.strictObject({ x: finite, y: finite, yaw: finite }),
   /** Body frame, m/s and rad/s; absent is at rest. */
   velocity: v.optional(v.strictObject({ linear: Vec3Schema, angular: Vec3Schema })),
-  /** Control id to absolute target; unnamed controls start at the definition's rest value. */
+  /** Control id to absolute target; unnamed controls start at their rest value. */
   controls: v.optional(v.record(id, finite)),
-  clothGrid: v.optional(ClothGridSchema),
   /** m, rad, rad; only for benchmarks that start away from the solved static equilibrium. */
   attitude: v.optional(v.strictObject({ z: finite, heel: finite, trim: finite })),
 })
 
+const SeedSchema = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(0xffffffff))
+
 export const ScenarioSchema = v.strictObject({
   version: v.literal(SCENARIO_VERSION),
-  seed: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(0xffffffff)),
+  seed: SeedSchema,
   environment: EnvironmentSchema,
   settings: v.optional(SettingsSchema, {}),
   ships: v.array(ShipInstanceSchema),
+})
+
+// Version 1 as far as a migration reads it. Its settings named the retired lattice and a cloth grid of rows and
+// columns, of which only the rows survive, as strips per sail. No v1 ship definition was ever written, so no v1 ship
+// instance could load and none has anything to carry over.
+const ScenarioV1Schema = v.strictObject({
+  version: v.literal(1),
+  seed: SeedSchema,
+  environment: EnvironmentSchema,
+  settings: v.optional(
+    v.strictObject({
+      clothGrid: v.optional(v.strictObject({ rows: integerAtLeast(2), cols: integerAtLeast(2) })),
+      rigSubsteps: v.optional(integerAtLeast(1)),
+      vlm: v.optional(v.strictObject({ verifyBasis: v.optional(v.boolean()) })),
+    }),
+  ),
+  ships: v.pipe(
+    v.array(v.unknown()),
+    v.maxLength(0, 'Expected no ships: a version 1 ship instance names a version 1 ship definition, and none exists'),
+  ),
 })
 
 export type Wind = v.InferOutput<typeof WindSchema>
@@ -149,3 +172,32 @@ export type EffectiveEnvironment = Omit<Environment, 'wind' | 'sea' | 'water' | 
 export type EffectiveSeaBlock = SeaBlock & { gamma: number }
 
 export const parseScenario = (input: unknown): Scenario => parseContract(ScenarioSchema, 'scenario', input)
+
+/**
+ * Reads a scenario of this version or the one before it as this version, defaults filled. Throws ContractError for any
+ * other version and for a document its own version refuses.
+ */
+export const migrateScenario = (document: unknown): Scenario => {
+  const version = typeof document === 'object' && document !== null && 'version' in document ? document.version : null
+  if (version === SCENARIO_VERSION) return parseScenario(document)
+  if (version !== 1) {
+    throw new ContractError(
+      'scenario',
+      'version',
+      `Expected version 1 or ${String(SCENARIO_VERSION)}, got ${String(version)}`,
+    )
+  }
+  const { seed, environment, settings, ships } = parseContract(ScenarioV1Schema, 'scenario', document)
+  const rows = settings?.clothGrid?.rows
+  const rigSubsteps = settings?.rigSubsteps
+  return parseScenario({
+    version: SCENARIO_VERSION,
+    seed,
+    environment,
+    settings: {
+      ...(rows === undefined ? {} : { sailStrips: rows }),
+      ...(rigSubsteps === undefined ? {} : { rigSubsteps }),
+    },
+    ships,
+  })
+}
