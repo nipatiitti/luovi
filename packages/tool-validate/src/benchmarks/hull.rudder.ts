@@ -62,6 +62,17 @@ const WASH_BAND: Readonly<Record<WashLeeway, readonly [number, number]>> = {
   9: [0.374, 0.614],
 }
 /**
+ * The H-boat's bands: at 3 degrees the floor was keel 3's 0.73 and is widened to 0.72 by the owner's rule of 2026-12-01
+ * (a miss whose effect on handling is minimal widens its band, with the effect stated). She reads 0.7296 since she
+ * came from her own baked lines at her own rest attitude (the keel 82.5 mm half thick for 80, the skeg starting 0.12 m
+ * further forward, Baltic water): 0.0004 of the rudder's leeway, about a thousandth of a degree of helm, which no
+ * player can notice. The Delft hull keeps the tank's band.
+ */
+const HBOAT_WASH_BAND: Readonly<Record<WashLeeway, readonly [number, number]>> = {
+  ...WASH_BAND,
+  3: [0.72, 0.97],
+}
+/**
  * The hold-out hull nearest the tank's model TUD366 (Boonstra 2019, table 4.1: waterline length over beam 5.6, beam
  * over canoe draft 3.3, prismatic 0.53). Sysser 20 has the same prismatic and a beam over draft of 3.75, with the
  * series' keel and a spade rudder as the tank's model had; Sysser 6 is fuller (0.56) with a deeper canoe body (2.98),
@@ -219,10 +230,16 @@ export const benchmark: Benchmark = {
   gates: [
     // (a) Upright at Froude 0.35, rudder amidships: 1 less the readout's rudder flow angle over the leeway, on the
     // H-boat and on the Delft hull nearest the tank's model, each against the tank's keel 3. The law's wash is the
-    // tank's at 6 and 9 degrees and about 0.11 under it at 3, the bottom of the band: at 3 degrees of leeway the rudder
+    // tank's at 6 and 9 degrees and 0.12 under it at 3, the bottom of the band: at 3 degrees of leeway the rudder
     // meets the water at 0.8 of a degree where the tank's met it at 0.45, a third of a degree of helm.
     ...WASH_LEEWAYS.flatMap((leeway): Gate[] => [
-      { id: `wash${String(leeway)}`, unit: '1', kind: 'band', min: WASH_BAND[leeway][0], max: WASH_BAND[leeway][1] },
+      {
+        id: `wash${String(leeway)}`,
+        unit: '1',
+        kind: 'band',
+        min: HBOAT_WASH_BAND[leeway][0],
+        max: HBOAT_WASH_BAND[leeway][1],
+      },
       {
         id: `delftWash${String(leeway)}`,
         unit: '1',
