@@ -12,6 +12,7 @@ import { benchmark as hullSeaway } from './hull.seaway.ts'
 import { benchmark as hullSections } from './hull.sections.ts'
 import { benchmark as hullShip } from './hull.ship.ts'
 import { benchmark as hullSideForce } from './hull.side-force.ts'
+import { benchmark as hullWaveTable } from './hull.wave-table.ts'
 import { benchmark as bandHs } from './ocean.band-hs.ts'
 import { benchmark as spectrumLevels } from './ocean.spectrum-levels.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
@@ -30,6 +31,7 @@ export const benchmarks: readonly Benchmark[] = [
   tailVariance,
   spectrumLevels,
   hullSections,
+  hullWaveTable,
   hullEquilibrium,
   hullSideForce,
   hullHeel,

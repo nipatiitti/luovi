@@ -1,0 +1,177 @@
+// The wave drag table the bake computes for every ship (ADR 0014, ADR 0016): sim-hull's slice wave method, model A,
+// against the archive's own Python on the H-boat and against the towing tanks on the Wigley hull.
+
+import type { HullStation } from '@luovi/core'
+import { abs, max, sqrt } from '@luovi/core/math'
+import { waveDragTable } from '@luovi/sim-world'
+import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
+import { defaultConstants } from './hull-rigs.ts'
+import { hboat } from './hulls/lines.ts'
+
+/** The H-boat's canoe body and the level waterline to cut it at: in the fixture z is measured from her sailing waterline. */
+const hboatCanoeBody = (): { readonly stations: readonly HullStation[]; readonly waterline: number } => ({
+  stations: hboat().sailing.stations.map((station) => ({
+    x: station.x,
+    outline: station.outline.map(([y, z]): [number, number] => [y, z]),
+  })),
+  waterline: 0,
+})
+
+/**
+ * Drag over the canoe body's weight from the archive's Python on the same boat at Froude 0.15 to 0.75 on a 6.386 m
+ * waterline: experiments/unified-physics/reference-model/data/wave-slice.json, written by run_boats.py in
+ * w2-slicewaves on the branch claude/project-thread-mqnuze, from the class table of offsets cut into 83 sections
+ * 0.1 m apart at the static sailing waterline.
+ */
+const ARCHIVE: readonly (readonly [froude: number, dragOverWeight: number])[] = [
+  [0.15, 0.000225],
+  [0.2, 0.000614],
+  [0.25, 0.000883],
+  [0.3, 0.004883],
+  [0.35, 0.010429],
+  [0.4, 0.027505],
+  [0.45, 0.044488],
+  [0.5, 0.054247],
+  [0.55, 0.060608],
+  [0.6, 0.067373],
+  [0.65, 0.074346],
+  [0.7, 0.08121],
+  [0.75, 0.087957],
+]
+
+/**
+ * The gates start here. Below it the drag is under a thousandth of the canoe body's weight (10 N at Froude 0.20, a
+ * fifth of the skin friction there), and halving the stations moves it by up to 8%, more than the lofts can be held to.
+ */
+const GATED_FROM = 0.25
+
+/**
+ * Relative: halving the stations, every second one either way, moves the 49-station table by up to 5.3% from Froude
+ * 0.25 up (logged as stationChange), so a table from these 49 lofted stations and one from 83 sections of another loft
+ * of the same offsets agree no closer than that; with the port's own 0.4% against the archive on its 83 sections, 6%.
+ */
+const ARCHIVE_TOLERANCE = 0.06
+
+const froudeId = (froude: number): string => froude.toFixed(3).replace('0.', 'fn')
+
+/** The Wigley hull of the 1983 cooperative tank tests: parabolic waterlines and sections, L 1 m, B / L 0.1, T / L 0.0625. */
+const WIGLEY = { length: 1, beam: 0.1, draft: 0.0625 }
+/** m^2, its wetted surface (S / L^2 = 0.1487, run_w2.py in w2-slicewaves). */
+const WIGLEY_WETTED = 0.1487
+/** Stations and outline points as run_w2.py built it (hulls.py wigley, N 81, M 28): enough that the polygons' volume is within 0.1% of exact. */
+const WIGLEY_STATIONS = 81
+const WIGLEY_POINTS = 28
+
+/**
+ * Bow first, each outline from the keel to the waterline with points denser near the surface (depth fraction u^1.5),
+ * then straight up to a freeboard of half the draft, where the hull is wall-sided.
+ */
+const wigleyStations = (): readonly HullStation[] => {
+  const { length, beam, draft } = WIGLEY
+  return Array.from({ length: WIGLEY_STATIONS }, (_, i): HullStation => {
+    const x = length / 2 - (length * i) / (WIGLEY_STATIONS - 1)
+    const waterline = 1 - (2 * x * 2 * x) / (length * length)
+    const outline = Array.from({ length: WIGLEY_POINTS }, (_unused, k): [number, number] => {
+      const u = 1 - k / (WIGLEY_POINTS - 1)
+      const z = -draft * u * sqrt(u)
+      return [max(0, 0.5 * beam * waterline * (1 - (z * z) / (draft * draft))), z]
+    })
+    outline.push([max(0, 0.5 * beam * waterline), 0.5 * draft])
+    return { x, outline }
+  })
+}
+
+/**
+ * The wave resistance coefficient R / (0.5 rho U^2 S) times 1000 at Froude 0.25, 0.289 and 0.316: the band of the 1983
+ * cooperative experiment's pressure-integrated wave resistance, as run_w2.py and w2-slicewaves.md quote it. The
+ * archive's model A gave 1.16, 1.86 and 1.82 (w2-slicewaves.md, section 3), Michell's thin-ship sum 1.06, 1.99 and 1.83.
+ */
+const WIGLEY_TANK: readonly { readonly froude: number; readonly min: number; readonly max: number }[] = [
+  { froude: 0.25, min: 0.88, max: 1.15 },
+  { froude: 0.289, min: 1.22, max: 1.37 },
+  { froude: 0.316, min: 1.79, max: 2.0 },
+]
+
+const measure = (harness: Harness): Measurement => {
+  const values: Record<string, number> = {}
+  const logs: Record<string, number | string> = {}
+  const details: Record<string, number | string>[] = []
+  const { gravity } = defaultConstants(harness)
+
+  const boat = hboatCanoeBody()
+  const table = waveDragTable(boat.stations, boat.waterline, gravity)
+  // The convergence check: the same boat on every second station, starting from the first and from the second.
+  const halves = [0, 1].map((start) =>
+    waveDragTable(
+      boat.stations.filter((_, i) => i % 2 === start),
+      boat.waterline,
+      gravity,
+    ),
+  )
+  logs.length = table.length
+  logs.src = table.src
+  let largestChange = 0
+  table.froude.forEach((froude, i) => {
+    const value = table.dragOverWeight[i] ?? Number.NaN
+    const archive = ARCHIVE[i]?.[1] ?? Number.NaN
+    const change = halves.reduce((worst, half) => max(worst, abs((half.dragOverWeight[i] ?? 0) / value - 1)), 0)
+    if (froude >= GATED_FROM) {
+      values[`hboat.${froudeId(froude)}`] = value
+      largestChange = max(largestChange, change)
+    } else {
+      logs[`hboat.${froudeId(froude)}`] = value
+    }
+    details.push({
+      hull: 'hboat',
+      froude,
+      dragOverWeight: value,
+      archive,
+      ratio: value / archive,
+      stationChange: change,
+    })
+  })
+  logs.stationChange = largestChange
+
+  const { length, beam, draft } = WIGLEY
+  // Its exact volume, the parabolas' 4/9 of the box.
+  const volume = (4 / 9) * length * beam * draft
+  const wigley = waveDragTable(
+    wigleyStations(),
+    0,
+    gravity,
+    WIGLEY_TANK.map((point) => point.froude),
+  )
+  wigley.froude.forEach((froude, i) => {
+    // R / (0.5 rho U^2 S) from R / (rho g V), U^2 = Fn^2 g L.
+    const coefficient =
+      ((wigley.dragOverWeight[i] ?? Number.NaN) * 2 * volume) / (froude * froude * length * WIGLEY_WETTED)
+    values[`wigley.${froudeId(froude)}`] = 1000 * coefficient
+    details.push({ hull: 'wigley', froude, waveResistance1000: 1000 * coefficient })
+  })
+  return { values, logs, details }
+}
+
+export const benchmark: Benchmark = {
+  id: 'hull.wave-table',
+  step: 2,
+  tier: 'full',
+  scenario: null,
+  gates: [
+    ...ARCHIVE.filter(([froude]) => froude >= GATED_FROM).map(([froude, target]): Gate => ({
+      id: `hboat.${froudeId(froude)}`,
+      unit: '1',
+      kind: 'relative',
+      target,
+      tolerance: ARCHIVE_TOLERANCE,
+    })),
+    ...WIGLEY_TANK.map((point): Gate => ({
+      id: `wigley.${froudeId(point.froude)}`,
+      unit: '1e-3',
+      kind: 'band',
+      min: point.min,
+      max: point.max,
+    })),
+  ],
+  // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
+  measure: async (harness) => measure(harness),
+}

@@ -1,6 +1,7 @@
 export { createHull, createHullState, stepHull, towHull } from './hull.ts'
 export type { PreparedHull } from './prepared.ts'
 export { prepareSections } from './sections.ts'
+export { waveDragTable } from './waveTable.ts'
 export {
   BODY,
   BODY_LENGTH,
