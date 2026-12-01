@@ -1,26 +1,33 @@
+import { type RigDefinition, TICKS_PER_SECOND } from '@luovi/core'
+import { cos, sin, sqrt } from '@luovi/core/math'
 import {
   buildRig,
   createRigStepper,
-  parseRig,
-  type RigDefinitionInput,
+  type EnvironmentQuery,
   type RigLoads,
   type RigMotion,
   type RigStepper,
 } from '@luovi/sim-world'
-import { cos, sin, sqrt } from '@luovi/core/math'
+import type { Harness } from '../../harness/types.ts'
+import { defaultConstants } from '../hull-rigs.ts'
 
-// What every rig benchmark does: build a rig from a definition, hold its hull still or move it, blow a uniform wind
-// over it and read the mean load on the hull once it has settled. The world does not step rigs yet (#56), so this
-// stands where harness.load and harness.step will.
+// The rig benchmarks' wind tunnel: a rig built from a definition and held on a hull that stands still or moves as the
+// benchmark prescribes, in a wind that is the same everywhere, its mean load on the hull read once it has settled. The
+// air's density and gravity are the world's own constants and the step is the world's tick.
 
-/** kg/m^3 and m/s^2: the standard atmosphere and standard gravity the world's environment constants also carry. */
-export const AIR_DENSITY = 1.225
-const GRAVITY = 9.80665
-const TICK = 1 / 60
+const TICK = 1 / TICKS_PER_SECOND
 /** Substeps per tick, the scenario default (settings.rigSubsteps). */
 const SUBSTEPS = 16
 
 export type Triple = readonly [number, number, number]
+
+/** The tunnel's air and gravity: what sim-world applies to a scenario that names none. */
+export type TunnelConstants = Pick<EnvironmentQuery['constants'], 'airDensity' | 'gravity'>
+
+export const tunnelConstants = (harness: Harness): TunnelConstants => {
+  const { airDensity, gravity } = defaultConstants(harness)
+  return { airDensity, gravity }
+}
 
 export interface RigBench {
   readonly stepper: RigStepper
@@ -33,9 +40,17 @@ export interface RigBench {
   readonly loads: RigLoads
 }
 
-export const startRig = (definition: RigDefinitionInput, rows: number, mirrorHeight: number): RigBench => {
-  const parsed = parseRig(definition)
-  const rig = buildRig(parsed, { rows, airDensity: AIR_DENSITY, gravity: GRAVITY, mirrorHeight })
+/**
+ * Builds the rig with `rows` strips a sail and the deck at `mirrorHeight` (m, body z), and sets it at rest on an
+ * upright hull standing at the origin.
+ */
+export const startRig = (
+  definition: RigDefinition,
+  constants: TunnelConstants,
+  rows: number,
+  mirrorHeight: number,
+): RigBench => {
+  const rig = buildRig(definition, { rows, airDensity: constants.airDensity, gravity: constants.gravity, mirrorHeight })
   const stepper = createRigStepper(rig)
   const state = new Float64Array(rig.stateLength)
   const motion: RigMotion = {
@@ -50,7 +65,7 @@ export const startRig = (definition: RigDefinitionInput, rows: number, mirrorHei
     state,
     controls: Float64Array.from(rig.controlRest),
     target: Float64Array.from(rig.controlRest),
-    rates: parsed.controls.map((control) => control.rate.value),
+    rates: definition.controls.map((control) => control.rate.value),
     motion,
     loads: { force: new Float64Array(3), moment: new Float64Array(3) },
   }
@@ -94,30 +109,47 @@ const advance = (motion: RigMotion): void => {
   }
 }
 
-/**
- * Steps the rig for `seconds` in a wind of velocity `wind` (world frame, m/s, the same everywhere) and returns the mean
- * load over the second half, in the body frame. The hull moves at the velocity and turning rate bench.motion holds.
- */
-export const run = (bench: RigBench, wind: Triple, seconds: number): MeanLoad => {
-  const sampler = (_points: Float64Array, out: Float64Array): void => {
+/** Moves every control one tick toward its target at its rate, as the world slews controls (ADR 0003). */
+const slew = (bench: RigBench): void => {
+  for (let c = 0; c < bench.controls.length; c += 1) {
+    const gap = (bench.target[c] ?? 0) - (bench.controls[c] ?? 0)
+    const reach = (bench.rates[c] ?? 0) * TICK
+    bench.controls[c] = (bench.controls[c] ?? 0) + Math.max(-reach, Math.min(reach, gap))
+  }
+}
+
+/** A wind sampler that blows `wind` (world frame, m/s) at every point. */
+const uniform =
+  (wind: Triple) =>
+  (_points: Float64Array, out: Float64Array): void => {
     for (let i = 0; i < out.length; i += 3) {
       out[i] = wind[0]
       out[i + 1] = wind[1]
       out[i + 2] = wind[2]
     }
   }
+
+/** Steps the rig `ticks` ticks in a wind of velocity `wind`, the hull moving as bench.motion holds. */
+export const stepTicks = (bench: RigBench, wind: Triple, ticks: number): void => {
+  const sampler = uniform(wind)
+  for (let tick = 0; tick < ticks; tick += 1) {
+    slew(bench)
+    bench.stepper.step(bench.state, bench.controls, bench.motion, sampler, TICK, SUBSTEPS, bench.loads)
+    advance(bench.motion)
+  }
+}
+
+/**
+ * Steps the rig for `seconds` in a wind of velocity `wind` (world frame, m/s, the same everywhere) and returns the mean
+ * load over the second half, in the body frame. The hull moves at the velocity and turning rate bench.motion holds.
+ */
+export const run = (bench: RigBench, wind: Triple, seconds: number): MeanLoad => {
   const ticks = Math.round(seconds / TICK)
   const from = Math.floor(ticks / 2)
   const sum = [0, 0, 0, 0, 0, 0]
   let squares = 0
   for (let tick = 0; tick < ticks; tick += 1) {
-    for (let c = 0; c < bench.controls.length; c += 1) {
-      const gap = (bench.target[c] ?? 0) - (bench.controls[c] ?? 0)
-      const reach = (bench.rates[c] ?? 0) * TICK
-      bench.controls[c] = (bench.controls[c] ?? 0) + Math.max(-reach, Math.min(reach, gap))
-    }
-    bench.stepper.step(bench.state, bench.controls, bench.motion, sampler, TICK, SUBSTEPS, bench.loads)
-    advance(bench.motion)
+    stepTicks(bench, wind, 1)
     if (tick < from) continue
     for (let k = 0; k < 3; k += 1) {
       const force = bench.loads.force[k] ?? 0

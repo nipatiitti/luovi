@@ -6,10 +6,19 @@
 // The bands are orders of magnitude from seamanship, not measurements: the papers to hand give no forces for a square
 // rig (Vergassola et al. 2024, Ships Offshore Struct. 19, 1055-1071, takes its sail loads from assumed coefficients).
 
+import { parseRig } from '@luovi/core'
 import { cos, PI, sin, sqrt } from '@luovi/core/math'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
 import { bracedMast, brigRig } from './rigs/brig.ts'
-import { type RigBench, run, setControl, startRig, type MeanLoad } from './rigs/run.ts'
+import {
+  type MeanLoad,
+  type RigBench,
+  run,
+  setControl,
+  startRig,
+  tunnelConstants,
+  type TunnelConstants,
+} from './rigs/run.ts'
 
 const DEGREE = PI / 180
 const WIND = 8
@@ -47,8 +56,8 @@ const driveOf = (bench: RigBench, mast: string): number => {
 }
 
 /** The rig in a wind blowing toward `degrees` from the bow's direction, positive toward port. */
-const blow = (degrees: number, controls: Readonly<Record<string, number>>): Blown => {
-  const bench = startRig(brigRig, 6, 2)
+const blow = (air: TunnelConstants, degrees: number, controls: Readonly<Record<string, number>>): Blown => {
+  const bench = startRig(parseRig(brigRig), air, 6, 2)
   for (const [id, value] of Object.entries(controls)) setControl(bench, id, value)
   const load = run(bench, [WIND * cos(degrees * DEGREE), WIND * sin(degrees * DEGREE), 0], SETTLE)
   return { load, fore: driveOf(bench, 'fore'), main: driveOf(bench, 'main') }
@@ -70,12 +79,12 @@ const gates: readonly Gate[] = [
   { id: 'shake-running', unit: '1', kind: 'band', min: 0, max: 0.1 },
 ]
 
-const measure = (): Measurement => {
-  const running = blow(0, {})
-  const quartering = blow(20, {})
-  const aback = blow(180, {})
-  const bracedUp = blow(240, BRACED)
-  const pinched = blow(210, BRACED)
+const measure = (air: TunnelConstants): Measurement => {
+  const running = blow(air, 0, {})
+  const quartering = blow(air, 20, {})
+  const aback = blow(air, 180, {})
+  const bracedUp = blow(air, 240, BRACED)
+  const pinched = blow(air, 210, BRACED)
   const size = sqrt(running.load.force[0] * running.load.force[0] + running.load.force[1] * running.load.force[1])
   return {
     values: {
@@ -103,5 +112,5 @@ export const benchmark: Benchmark = {
   scenario: null,
   gates,
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
-  measure: async () => measure(),
+  measure: async (harness) => measure(tunnelConstants(harness)),
 }

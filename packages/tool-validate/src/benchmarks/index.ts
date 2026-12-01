@@ -20,6 +20,7 @@ import { benchmark as rigBrig } from './rig.brig.ts'
 import { benchmark as rigDeterminism } from './rig.determinism.ts'
 import { benchmark as rigGenoa } from './rig.genoa.ts'
 import { benchmark as rigHboat } from './rig.hboat.ts'
+import { benchmark as rigMass } from './rig.mass.ts'
 import { benchmark as rigSection } from './rig.section.ts'
 import { benchmark as rigSpinnaker } from './rig.spinnaker.ts'
 import { benchmark as rigSquare } from './rig.square.ts'
@@ -46,5 +47,6 @@ export const benchmarks: readonly Benchmark[] = [
   rigSquare,
   rigSpinnaker,
   rigBrig,
+  rigMass,
   rigDeterminism,
 ]
