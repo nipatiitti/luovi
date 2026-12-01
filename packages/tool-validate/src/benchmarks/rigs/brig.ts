@@ -36,7 +36,7 @@ const courseLeech = length(0, HALF_FOOT - HALF_COURSE_YARD, COURSE_YARD - CLEW_H
 const topsailLeech = length(0, HALF_COURSE_YARD - HALF_TOPSAIL_YARD, TOPSAIL_YARD - COURSE_YARD)
 
 /** Lengths of a yard's two braces with its port yardarm swung `angle` radians forward of square. */
-export const braced = (
+const braced = (
   halfYard: number,
   height: number,
   angle: number,
