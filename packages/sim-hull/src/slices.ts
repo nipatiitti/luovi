@@ -322,7 +322,10 @@ export const lateralForces = (
     const depth = cell(ws.depthIntegral, sm, h, n)
     const sharpness = cell(hull.sharpnessIntegral, sm, h, n)
     const turning = cell(hull.turningIntegral, sm, h, n)
-    const arm = at(ws.dx, 1, 0, sm, h, n)
+    // The slice's loading is relaxed toward the section it is under at the end of the step, so that is where its force
+    // acts and where its sideways speed is read: with the lever taken at the middle of the step the yaw moment of a
+    // steady tow moved by 5 percent between a tick and a sixteenth of one, half a step's travel times the side force.
+    const arm = at(ws.dx, 1, 0, s1, h, n)
     const height = at(ws.lever, 1, 0, sm, h, n)
     const rollLever = -height
 
@@ -351,6 +354,7 @@ export const lateralForces = (
     let wakeArea = state[o + SLICE.wakeArea] ?? 0
     let wakeOffset = state[o + SLICE.wakeOffset] ?? 0
     let loadingLength = state[o + SLICE.loadingLength] ?? 0
+    const peakArea = max(state[o + SLICE.peakArea] ?? 0, a0)
 
     if (wakeArea > 0) wakeOffset += side * dt
     const wakeSpan = sqrt((2 * wakeArea) / PI)
@@ -422,8 +426,13 @@ export const lateralForces = (
       held = linear * share
       letGo = true
     }
-    if (letGo && a0 > wakeArea) {
-      wakeArea = a0
+    // The wake is as large as the water the slice has been moving: the largest section it has passed, not the section
+    // it is under at the moment it first lets go. Across a keel's after edge the section falls away within one station,
+    // and the moment the falling target crosses the slice's loading there moves with the step, which made the wake
+    // smaller and the wash on the rudder stronger as the step shrank (0.73 of the leeway removed at a tick, 0.80 at a
+    // sixteenth of one).
+    if (letGo && peakArea > wakeArea) {
+      wakeArea = peakArea
       wakeOffset = 0
     }
     const washMid = wakeArea > 0 ? (wake + 0.5 * shed) / wakeArea : 0
@@ -509,6 +518,7 @@ export const lateralForces = (
     state[o + SLICE.wakeArea] = wakeArea
     state[o + SLICE.wakeOffset] = wakeOffset
     state[o + SLICE.loadingLength] = loadingLength
+    state[o + SLICE.peakArea] = max(peakArea, a1)
   }
 }
 

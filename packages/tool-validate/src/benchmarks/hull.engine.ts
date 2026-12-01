@@ -13,6 +13,13 @@ import { hboat } from './hulls/lines.ts'
 import { REFERENCE_SEAS } from './reference-seas.ts'
 
 const SECONDS = 60
+/**
+ * s at the end of the minute over which the speed is averaged: about three periods of the sea's peak. In the sea the
+ * boat's speed swings with every wave, and two runs that end half a metre apart end at different places on a wave: the
+ * speed at the last step differed by 4 to 7 percent between a whole tick and a quarter where the distance sailed
+ * agreed to 0.04 percent and the same script in flat water ended 0.25 percent apart.
+ */
+const END_SECONDS = 10
 
 /**
  * The minute: drive ahead, a turn under helm, the drive reversed into sternway, then ahead again with a steady heeling
@@ -37,6 +44,8 @@ interface Run {
   readonly north: number
   /** m, the length of the path through the water. */
   readonly sailed: number
+  /** m/s, the mean speed through the water over the last END_SECONDS. */
+  readonly endSpeed: number
   /** N, the largest magnitude of the slices' surge force averaged over a whole tick: what the boat feels per tick. */
   readonly tickSurgePeak: number
   /** N, the largest in a single step. */
@@ -50,6 +59,7 @@ const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => 
   const y0 = state[BODY.y] ?? 0
   const dt = 1 / (TICKS_PER_SECOND * substeps)
   let sailed = 0
+  let endSailed = 0
   let tickSurgePeak = 0
   let stepSurgePeak = 0
   let tickSurge = 0
@@ -60,9 +70,11 @@ const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => 
     rudder: helm,
     wrench,
     substeps,
-    each: (_t, s, readout) => {
+    each: (t, s, readout) => {
       const surge = readout[READOUT.sliceSurge] ?? 0
-      sailed += hypot(s[BODY.u] ?? 0, s[BODY.v] ?? 0) * dt
+      const travelled = hypot(s[BODY.u] ?? 0, s[BODY.v] ?? 0) * dt
+      sailed += travelled
+      if (t > SECONDS - END_SECONDS) endSailed += travelled
       stepSurgePeak = max(stepSurgePeak, abs(surge))
       tickSurge += surge
       stepInTick += 1
@@ -80,6 +92,7 @@ const script = (hull: PreparedHull, harness: Harness, substeps: number): Run => 
     east: (state[BODY.x] ?? 0) - x0,
     north: (state[BODY.y] ?? 0) - y0,
     sailed,
+    endSpeed: endSailed / END_SECONDS,
     tickSurgePeak,
     stepSurgePeak,
   }
@@ -101,13 +114,15 @@ const measure = (harness: Harness): Measurement => {
   return {
     values: {
       hash: hashState(whole.state),
-      speed: speedOf(whole.state) / speedOf(quarter.state),
+      speed: whole.endSpeed / quarter.endSpeed,
       heading: (whole.state[BODY.yaw] ?? 0) / (quarter.state[BODY.yaw] ?? 0),
       place: hypot(whole.east - quarter.east, whole.north - quarter.north) / quarter.sailed,
       surgePeak: quarter.tickSurgePeak / whole.tickSurgePeak,
     },
     logs: {
       quarterTickHash: hashState(quarter.state),
+      endSpeed: whole.endSpeed,
+      endSpeedQuarterTick: quarter.endSpeed,
       finalSpeed: speedOf(whole.state),
       finalSpeedQuarterTick: speedOf(quarter.state),
       headingChangeDegrees: (whole.state[BODY.yaw] ?? 0) / DEGREE,
@@ -134,8 +149,8 @@ export const benchmark: Benchmark = {
   scenario: REFERENCE_SEAS.sailingDay,
   gates: [
     { id: 'hash', unit: 'u32', kind: 'exact' },
-    // A whole tick over a quarter tick at the end of the minute: the step is a numerical setting, so the motion it
-    // computes must not depend on it by more than 5 percent.
+    // A whole tick over a quarter tick at the end of the minute, the speed as its mean over the last ten seconds: the
+    // step is a numerical setting, so the motion it computes must not depend on it by more than 5 percent.
     { id: 'speed', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
     { id: 'heading', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
     // The two runs' end positions apart, over the distance the quarter-tick run sailed: at most 2 percent.

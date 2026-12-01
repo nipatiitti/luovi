@@ -39,8 +39,10 @@ export const SLICE = {
   crossTravel: 7,
   /** m, the length of water over which the slice's loading has built up. */
   loadingLength: 8,
+  /** m^2, the largest entrained area of the sections the slice has passed: the size of the water it has been moving. */
+  peakArea: 9,
 } as const
-export const SLICE_STRIDE = 9
+export const SLICE_STRIDE = 10
 
 /** Words per station of the flow region: attachment number, then airing. */
 export const STATION_FLOW_STRIDE = 2

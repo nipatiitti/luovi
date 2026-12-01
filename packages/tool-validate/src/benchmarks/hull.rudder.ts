@@ -183,8 +183,8 @@ export const benchmark: Benchmark = {
   gates: [
     // (a) Upright at Froude 0.35, rudder amidships: 1 less the readout's rudder flow angle over the leeway, on the
     // H-boat and on the Delft hull nearest the tank's model, each against the tank's keel 3. The law's wash is the
-    // tank's at 3 degrees and lets go of the rudder too slowly as the leeway grows, about 0.10 over at 6 degrees and
-    // 0.11 to 0.12 at 9, the top of the band.
+    // tank's at 6 and 9 degrees and about 0.11 under it at 3, the bottom of the band: at 3 degrees of leeway the rudder
+    // meets the water at 0.8 of a degree where the tank's met it at 0.45, a third of a degree of helm.
     ...WASH_LEEWAYS.flatMap((leeway): Gate[] => [
       { id: `wash${String(leeway)}`, unit: '1', kind: 'band', min: WASH_BAND[leeway][0], max: WASH_BAND[leeway][1] },
       {

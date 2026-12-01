@@ -77,8 +77,9 @@ const bladeAt = (blade: Blade, x: number): BladeAt | null => {
 
 /**
  * The smallest convex radius the cross-flow turns round below the surface z = 0 of an upright closed outline, m. A
- * vertex counts where an edge beside it faces more down than sideways: water does not go round the flank near the
- * waterline (the reference counted the keel line and the turn of the bilge of its ellipses, not their waterline ends).
+ * vertex counts where an edge beside it faces more down than sideways, or where it is the lowest point between its
+ * neighbours: water does not go round the flank near the waterline (the reference counted the keel line and the turn of
+ * the bilge of its ellipses, not their waterline ends).
  */
 const smallestBilgeRadius = (outline: Float64Array): number => {
   const count = outline.length / 2
@@ -107,7 +108,10 @@ const smallestBilgeRadius = (outline: Float64Array): number => {
     if (cross <= 0) continue
     // An edge's outward normal is (tz, -ty): it faces down where -ty < 0 and |ty| >= |tz|.
     const facesDown = (ty: number, tz: number): boolean => ty > 0 && ty >= abs(tz)
-    if (!facesDown(ay, az) && !facesDown(by, bz)) continue
+    // The lowest point of a section counts whatever its flanks: the cross-flow must pass under it. Without this a
+    // knife-edged keel or sternpost built into the section, its flanks steeper than 45 degrees, read as round.
+    const lowest = az < 0 && bz > 0
+    if (!lowest && !facesDown(ay, az) && !facesDown(by, bz)) continue
     const a = sqrt(ay * ay + az * az)
     const b = sqrt(by * by + bz * bz)
     const cy = ay + by

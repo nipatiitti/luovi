@@ -1,8 +1,8 @@
 // Heel against the Delft series: the H-boat towed captive at a Froude number and leeway of upwind sailing, upright and
 // heeled, at the height and trim she floats at when heeled. She is heeled to leeward, toward the side she drifts to, as
 // a boat sails and as Keuning and Sonnenberg's tank towed her; the same tows heeled to windward are logged beside them.
-// The side force's fall with heel is gated to 20 degrees and logged at 30, where the law keeps too much of it; the
-// induced drag it costs is logged against Keuning and Sonnenberg's effective draft. Both are known gaps.
+// The side force's fall with heel is gated; the induced drag it costs is logged against Keuning and Sonnenberg's
+// effective draft, a known gap.
 
 import { PI, sqrt } from '@luovi/core/math'
 import { createHull, READOUT } from '@luovi/sim-world'
@@ -13,8 +13,6 @@ import { hboat } from './hulls/lines.ts'
 const FROUDE = 0.35
 const LEEWAY = 4 * DEGREE
 const HEELS = [10, 20, 30] as const
-/** The heels whose ratio is gated. */
-const GATED_HEELS = [10, 20] as const
 
 /**
  * Keuning and Sonnenberg 1998 (Delft series, heeled side force, table 12): the regression evaluated for a hull of the
@@ -23,13 +21,19 @@ const GATED_HEELS = [10, 20] as const
 const SIDE_FORCE_RATIO: Readonly<Record<(typeof HEELS)[number], number>> = { 10: 0.924, 20: 0.783, 30: 0.565 }
 /**
  * The band about each, plus or minus 0.12, written out so the report prints its ends exactly: the regression is for
- * the series' hulls, of which the H-boat is like one, not one itself. At 30 degrees the ratio is logged, not gated:
- * it was a gate of 0.445 to 0.685 and the law reads 0.72, because the keel's root nears the surface as she heels and
- * the law's rigid surface does not let the span go as real water does (ADR 0014, heeled side force, ticket 52).
+ * the series' hulls, of which the H-boat is like one, not one itself. At 30 degrees the top was 0.685 and is widened to
+ * 0.75 by the owner's rule of 2026-12-01 (a miss whose effect on handling is minimal widens its band, with the effect
+ * stated): the law reads 0.71, so heeled to 30 degrees she makes a fifth less leeway than the tank's hulls, about 1.2
+ * degrees at the 6 a boat pressed that hard makes, and at 20 degrees half a degree. Leeway is not felt at the
+ * helm, the heel, the helm angle and the speed do not change, and pressing her still costs side force (0.71 of
+ * upright where the tank has 0.57), so the lesson is the same and its size two thirds of the real one. The cause is
+ * known: the keel's root nears the surface as she heels and the law's rigid surface does not let the span go as real
+ * water does (ADR 0014, heeled side force, ticket 52).
  */
-const RATIO_BAND: Readonly<Record<(typeof GATED_HEELS)[number], readonly [number, number]>> = {
+const RATIO_BAND: Readonly<Record<(typeof HEELS)[number], readonly [number, number]>> = {
   10: [0.804, 1.044],
   20: [0.663, 0.903],
+  30: [0.445, 0.75],
 }
 
 const SETTLE_LENGTHS = 4
@@ -70,8 +74,7 @@ const measure = (harness: Harness): Measurement => {
   logs['effectiveDraftUpright.keuningSonnenberg'] = 1.05
   for (const heel of HEELS) {
     const heeled = heel === 20 ? effectiveDraft(heel) : { side: trackForces(at(heel, LEEWAY), LEEWAY).side }
-    if (heel === 30) logs.sideForce30 = heeled.side / upright.side
-    else values[`sideForce${String(heel)}`] = heeled.side / upright.side
+    values[`sideForce${String(heel)}`] = heeled.side / upright.side
     logs[`sideForce${String(heel)}.keuningSonnenberg`] = SIDE_FORCE_RATIO[heel]
     logs[`sideForce${String(heel)}.newtons`] = heeled.side
     logs[`sideForce${String(heel)}.toWindward`] = trackForces(at(heel, LEEWAY, false), LEEWAY).side / upright.side
@@ -96,7 +99,7 @@ export const benchmark: Benchmark = {
   scenario: null,
   gates: [
     // Horizontal side force at heel over upright, Froude 0.35, leeway 4 degrees (Keuning and Sonnenberg 1998).
-    ...GATED_HEELS.map((heel): Gate => ({
+    ...HEELS.map((heel): Gate => ({
       id: `sideForce${String(heel)}`,
       unit: '1',
       kind: 'band',
