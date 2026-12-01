@@ -9,6 +9,12 @@
   "references": [
     {
       "path": "../core"
+    },
+    {
+      "path": "../data"
+    },
+    {
+      "path": "../sim-world"
     }
   ]
 }

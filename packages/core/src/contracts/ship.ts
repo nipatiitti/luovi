@@ -47,15 +47,20 @@ const BladeSchema = v.strictObject({
 })
 
 /**
- * Upright wave-making drag by the slice method (ADR 0014), computed by the bake from the stations at one waterline.
- * Drag over the weight of the water the canoe body displaces at that waterline, against the Froude number on `length`.
+ * Upright wave-making drag by the slice method (ADR 0014), computed by the bake from the canoe body's stations cut at
+ * the design flotation: where the authored design load floats upright at rest. Drag over the whole ship's weight there,
+ * the design load's mass times g, so the hull law's drag is this ratio times its own load's weight; against the Froude
+ * number on `length`.
  */
 const WaveDragTableSchema = v.pipe(
   v.strictObject({
-    /** m, the waterline length the Froude numbers are formed on. */
+    /** m, the canoe body's waterline length at the design flotation, which the Froude numbers are formed on. */
     length: positive,
-    /** m, body z of the level waterline the table was computed at. */
-    waterline: finite,
+    /**
+     * The design flotation: the water surface stands at body z `z` + x tan(`trim`), so `z` (m) is its height at body
+     * x 0 and `trim` (rad) is positive bow down.
+     */
+    flotation: v.strictObject({ z: finite, trim: finite }),
     /** Rising Froude numbers, speed / sqrt(g length). */
     froude: v.pipe(v.array(positive), v.minLength(2)),
     dragOverWeight: v.array(v.pipe(v.number(), v.finite(), v.minValue(0))),
@@ -277,7 +282,10 @@ export const parseShip = (input: unknown): ShipDefinition => {
  * The rigid body of a load condition: its mass items and the base rig's spars fixed to the hull, summed about their
  * common centre of gravity. Throws ContractError for a load condition the ship does not have.
  */
-export const resolveLoad = (definition: ShipDefinition, loadConditionId: string): MassProperties => {
+export const resolveLoad = (
+  definition: Pick<ShipDefinition, 'id' | 'loadConditions' | 'massItems' | 'rig'>,
+  loadConditionId: string,
+): MassProperties => {
   const condition = ownEntry(definition.loadConditions, loadConditionId)
   if (condition === undefined) {
     throw new ContractError(

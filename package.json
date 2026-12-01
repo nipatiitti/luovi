@@ -15,6 +15,8 @@
     "banned-characters": "node scripts/banned-characters.js",
     "unused": "knip",
     "check": "pnpm typecheck && pnpm lint && pnpm banned-characters && pnpm format:check && pnpm boundaries && pnpm unused",
+    "bake": "tsc -b packages/tool-bake && node packages/tool-bake/dist/cli.js",
+    "bake:check": "tsc -b packages/tool-bake && node packages/tool-bake/dist/cli.js --check",
     "validate": "pnpm --filter @luovi/tool-scenario sync && tsc -b && node packages/tool-validate/dist/cli.js",
     "shots": "pnpm --filter @luovi/tool-scenario shots"
   },

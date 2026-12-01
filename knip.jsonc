@@ -4,9 +4,11 @@
   "ignoreExportsUsedInFile": { "interface": true, "type": true },
   "workspaces": {
     ".": { "entry": ["scripts/*.js"] },
-    // tool-bake finds each ship by its directory under src/ships and reads the authored modules there (ADR 0009); nothing
-    // imports them.
-    "packages/data": { "entry": ["src/ships/*/authored/*.ts"] },
+    // tool-bake finds each ship by its directory under src/ships and imports its authored ship.ts by path (ADR 0009);
+    // nothing imports it by name.
+    "packages/data": { "entry": ["src/ships/*/authored/ship.ts"] },
+    // The CLI that `pnpm bake` runs.
+    "packages/tool-bake": { "entry": ["src/cli.ts"] },
     "packages/tool-validate": {
       // The CLI that `pnpm validate` runs, the explicit benchmark list, and the browser page that run-browsers.ts
       // hands to Vite by URL rather than by import.

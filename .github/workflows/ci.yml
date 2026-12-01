@@ -25,6 +25,8 @@ jobs:
       - run: pnpm format:check
       - run: pnpm boundaries
       - run: pnpm unused
+      # Every baked ship and the ships index must be what the bake writes from the authored sources (ADR 0009).
+      - run: pnpm bake:check
 
   # The quick tier in Node and in the three browser engines. One OS is enough: the engines are compared with each
   # other inside the run, and Playwright's Linux builds carry the same JavaScript engines as the macOS ones.

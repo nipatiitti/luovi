@@ -1,4 +1,4 @@
-import type { HullStation, WaveDragTable } from '@luovi/core'
+import type { HullStation } from '@luovi/core'
 import { ceil, cosh, exp, log, max, min, PI, sincos, sqrt } from '@luovi/core/math'
 import { leftWaves, marchSettings, marchSlice, type SliceStack } from './sliceMarch.ts'
 
@@ -184,20 +184,34 @@ const thinAmplitudeSquared = (
 }
 
 /** The source the table names: the method and every numerical setting it was made with. */
-const SOURCE = `Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; ${String(SECTION_NODES - 1)} panels a section, ${marchSettings}; slice amplitudes to kL ${String(SLICE_CUT)} and Michell's thin amplitude beyond, the sum to sec theta ${String(LARGEST_SECANT)} in steps of ${String(PHASE_STEP)} rad of lengthwise phase. Upright at a level waterline, no sinkage or trim, the canoe body alone.`
+const SOURCE = `Slice wave method, model A (ADR 0014), sim-hull waveDragTable: the body-exact slice's amplitudes in Michell's weighting with no constant; ${String(SECTION_NODES - 1)} panels a section, ${marchSettings}; slice amplitudes to kL ${String(SLICE_CUT)} and Michell's thin amplitude beyond, the sum to sec theta ${String(LARGEST_SECANT)} in steps of ${String(PHASE_STEP)} rad of lengthwise phase. Upright, cut at a level waterline in the stations' own frame with no sinkage or trim of its own, the canoe body alone; drag over the weight of the water it displaces below that cut.`
+
+/** The slice method's table for a canoe body cut at a level waterline. */
+export interface CanoeWaveDrag {
+  /** m, the waterline length of the cut, which the Froude numbers are formed on. */
+  readonly length: number
+  /** m, body z of the level waterline. */
+  readonly waterline: number
+  /** m^3, the canoe body's volume below the waterline that the drag is divided by, both sides between the sections. */
+  readonly volume: number
+  readonly froude: readonly number[]
+  /** Drag over the weight of the water the canoe body displaces below the waterline. */
+  readonly dragOverWeight: readonly number[]
+  readonly src: string
+}
 
 /**
- * The upright wave-making drag table of a canoe body (ADR 0016's hull block): drag over the weight of the water it
- * displaces below the level waterline at body z `waterline`, at rising Froude numbers on the waterline length there
- * (the table's own thirteen unless a benchmark asks for others). The stations are bow first, half outlines in the body
- * frame; blades are not part of them.
+ * The upright wave-making drag table of a canoe body: drag over the weight of the water it displaces below the level
+ * waterline at body z `waterline`, at rising Froude numbers on the waterline length there (the table's own thirteen
+ * unless a benchmark asks for others). The stations are bow first, half outlines in the body frame; blades are not part
+ * of them. The bake cuts a ship's stations at her design flotation and converts the table to ADR 0016's basis.
  */
 export const waveDragTable = (
   stations: readonly HullStation[],
   waterline: number,
   gravity: number,
   froudeNumbers: readonly number[] = FROUDE,
-): WaveDragTable => {
+): CanoeWaveDrag => {
   const sections = immersedSections(stations, waterline)
   const bowX = sections[0]?.x ?? 0
   const along = Float64Array.from(sections, (section) => bowX - section.x)
@@ -239,5 +253,5 @@ export const waveDragTable = (
     // R = (4 rho g^2 / (pi U^2)) sum, over the weight rho g V.
     return (4 * gravity * sum) / (PI * speed * speed * volume)
   })
-  return { length, waterline, froude: [...froudeNumbers], dragOverWeight, src: SOURCE }
+  return { length, waterline, volume, froude: [...froudeNumbers], dragOverWeight, src: SOURCE }
 }

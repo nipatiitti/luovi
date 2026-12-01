@@ -198,7 +198,11 @@ interface Slice {
  * slant (so a raking stem or a rising buttock counts its full area), the blade's two faces and its lower edge, and
  * drops the canoe body inside the blade's root, where the two meet.
  */
-export const hydrostatics = (hull: HullBlock, waterline: Waterline, density: number): Hydrostatics => {
+export const hydrostatics = (
+  hull: Pick<HullBlock, 'stations' | 'blades'>,
+  waterline: Waterline,
+  density: number,
+): Hydrostatics => {
   const stations = resampledStations(hull.stations)
   const forward = hull.stations[0]?.x ?? 0
   const aft = hull.stations[hull.stations.length - 1]?.x ?? 0

@@ -194,6 +194,16 @@ export const hull: AuthoredShip['hull'] = {
     value: 0.747,
     src: "A.1.2, derived: the mean of the printed centreline deck heights (689 at station 6 to 795 at station 10 1/2, linear between) over the foretriangle's base, from the mast heel 0.992 forward of station 5 (A.2.1, measured) to the forestay's deck point 1580 mm forward of station 8 (CR2022 3.5.2.14, printed): the deck the jib's foot sweeps",
   },
+  // The class model's sailing condition with the main and the jib bent on. It also carries the stowed spinnaker pole,
+  // 2.0 kg, which this rig carries only in the spinnaker set.
+  designLoad: {
+    loadCondition: 'sailing',
+    sailSets: ['jib'],
+    density: {
+      value: 1025,
+      src: "The class model floats its loads in sea water of 1025 kg/m^3, the ORC2020 certificate's (model decision D7)",
+    },
+  },
 }
 
 export const checks: AuthoredShip['checks'] = {

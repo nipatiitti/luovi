@@ -3122,6 +3122,11 @@ export const ship: AuthoredShip = {
       },
     ],
     deckHeight: { value: 0.9, src: 'Estimate: the deck edge 0.9 m above the water assumed by the build' },
+    // The tank's water, in which the model's mass is the canoe body's displacement.
+    designLoad: {
+      loadCondition: 'towed',
+      density: { value: 999.1, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
+    },
   },
   rig: { base: { nodes: [], spars: [], lines: [], sails: [], controls: [] }, sailSets: {} },
   massItems: [

@@ -1,4 +1,5 @@
 import type { AuthoredShip } from '@luovi/core'
+import { balticWater } from '../../../shared/water.ts'
 
 // The International Folkboat as the unified physics session's reference model defines her (boats_def.mjs,
 // gen_hulls.mjs): waterline length, beam, draft and mass from the class (GOB), every other dimension estimated. Her
@@ -2081,6 +2082,8 @@ export const ship: AuthoredShip = {
       value: 0.7,
       src: "Estimate: the 0.7 m freeboard of the unified physics session's reference model (boats_def.mjs, gen_hulls.mjs)",
     },
+    // Her sources name no water, so she floats in the Baltic water every scenario defaults to.
+    designLoad: { loadCondition: 'sailing', density: balticWater.density },
   },
   rig: { base: { nodes: [], spars: [], lines: [], sails: [], controls: [] }, sailSets: {} },
   massItems: [

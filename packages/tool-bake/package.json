@@ -13,6 +13,8 @@
     "dist"
   ],
   "dependencies": {
-    "@luovi/core": "workspace:*"
+    "@luovi/core": "workspace:*",
+    "@luovi/data": "workspace:*",
+    "@luovi/sim-world": "workspace:*"
   }
 }
