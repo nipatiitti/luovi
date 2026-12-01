@@ -184,8 +184,10 @@ export const hull: AuthoredShip['hull'] = {
         value: 0.02,
         src: 'A.3.3, derived: the greatest half thickness is printed as 25 +/- 2 mm near the root and 15 +/- 1 mm at the tip, linear between; the hull law holds one value for the whole span, here their mean',
       },
-      // The stock stands vertical on station 1/2 (A.1.1 and A.3.3, printed), and the blade turns about it.
-      hinge: { from: -2.835, whole: -2.835 },
+      // The whole blade turns, so the hinge is at its forward end. The stock it turns about stands vertical on station
+      // 1/2 (x -2.835, A.1.1 and A.3.3, printed) with 18% of the blade's area ahead of it; the hull law turns a blade
+      // from its hinge aft and has no pivot inside the turned part (ADR 0014, Open: the hinge moment and free tiller).
+      hinge: { from: -2.6098, whole: -2.6098 },
     },
   ],
   deckHeight: {
