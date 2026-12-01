@@ -121,7 +121,7 @@ const AuthoredHullSchema = v.strictObject({
   /** m, body z of the deck the sails' mirror plane lies in. */
   deckHeight: CitedValueSchema,
   /**
-   * The load whose upright flotation is the ship's design waterline, where the bake computes the wave drag table: a
+   * The load whose upright flotation is the ship's design flotation, where the bake computes the wave drag table: a
    * load condition of this ship with the sail sets bent on, whose rig mass floats with it, in water of `density`
    * (kg/m^3).
    */
