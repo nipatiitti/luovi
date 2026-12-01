@@ -1,4 +1,4 @@
-import { atan, cos, HALF_PI, max, min, sin, sqrt } from '@luovi/core/math'
+import { atan, cos, HALF_PI, max, min, PI, sin, sqrt } from '@luovi/core/math'
 import { sailAero } from '@luovi/data'
 
 // The sail section law (ADR 0015): what one strip of cloth between its two edges does in its own plane. Everything is a
@@ -68,4 +68,15 @@ export const arcHalfAngle = (chord: number, girth: number): number => {
 export const arcCamber = (halfAngle: number): number => {
   const s = sin(halfAngle)
   return s > 0 ? (1 - cos(halfAngle)) / (2 * s) : 0
+}
+
+/**
+ * The same half angle for a bag deeper than a half circle, where the cloth stands wider than its edges: between a
+ * quarter turn and nine tenths of a half turn. Newton from pi / (1 + r), which is exact as the edges meet.
+ */
+export const bagHalfAngle = (chord: number, girth: number): number => {
+  const ratio = chord / girth
+  let theta = PI / (1 + ratio)
+  for (let i = 0; i < 6; i += 1) theta -= (sin(theta) - ratio * theta) / (cos(theta) - ratio)
+  return max(HALF_PI, min(0.9 * PI, theta))
 }

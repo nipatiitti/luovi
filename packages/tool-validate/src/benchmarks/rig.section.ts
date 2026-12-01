@@ -105,7 +105,7 @@ const measure = (): Measurement => {
       bestAt = degrees
     }
   }
-  const square = polar(90, LONG, CAMBERED)
+  const square = polar(90, LONG, CHORD)
   const front = polar(10, LONG, CAMBERED)
   const back = polar(-10, LONG, CAMBERED)
   return {

@@ -43,6 +43,8 @@ export interface SailAeroTable {
   /** The two constants of the plate's normal force at other angles: C_N = C_N90 sin a / (A + B sin a). */
   readonly plateShapeA: CitedValue
   readonly plateShapeB: CitedValue
+  /** Gain of a separated section's force per unit of camber when the wind blows into its hollow. */
+  readonly cupGain: CitedValue
   /** Skin friction coefficient of one face of the cloth, on its area. */
   readonly skinFriction: CitedValue
   /** Form drag of a cambered section at its ideal angle, per unit of camber times the lift share it has lost. */
@@ -105,6 +107,10 @@ export const sailAero: SailAeroTable = {
   plateShapeB: {
     value: 0.6,
     src: 'One less plateShapeA, so that the force square to the flow is plateNormalForce',
+  },
+  cupGain: {
+    value: 0.4,
+    src: 'Hoerner 1965, Fluid-Dynamic Drag, chapter 3: a hemispherical cup open to the flow drags 1.42 against 1.17 for the disc, and a half cylinder 2.3 against 1.98 for the strip, so a half circle of camber 0.5 gains about a fifth',
   },
   skinFriction: {
     value: 0.004,

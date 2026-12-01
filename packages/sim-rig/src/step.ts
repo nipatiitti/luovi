@@ -6,6 +6,7 @@ import {
   arcCamber,
   arcHalfAngle,
   attachedShare,
+  bagHalfAngle,
   camberLiftShare,
   idealAngle,
   plateNormalForce,
@@ -26,6 +27,7 @@ const camberFormDrag = sailAero.camberFormDrag.value
 const flagDrag = sailAero.flagDrag.value
 const cylinderDrag = sailAero.cylinderDrag.value
 const wakeGrowth = sailAero.wakeGrowth.value
+const cupGain = sailAero.cupGain.value
 
 /**
  * Chords of travel over which cloth takes the camber its entry allows. Pressure q C_n moving the plate's added mass
@@ -329,6 +331,21 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const load = 0.5 * ((lower < 0 ? 0 : (normalLoad[lower] ?? 0)) + (upper < 0 ? 0 : (normalLoad[upper] ?? 0)))
       const height = 0.5 * ((lower < 0 ? 0 : (stripSpan[lower] ?? 0)) + (upper < 0 ? 0 : (stripSpan[upper] ?? 0)))
       if (!(load > 0) || !(height > 0)) continue
+      // Cloth longer than a half circle on its chord stands wider than its edges, and the pressure on what stands
+      // outside them pushes the two edges apart where they are: no cloth has to carry that anywhere. It is what holds
+      // a spinnaker's shoulders open with nothing but tape on its leeches.
+      const ra = 3 * (rig.rungA[r] ?? 0)
+      const rb = 3 * (rig.rungB[r] ?? 0)
+      const wx = (nodePosition[rb] ?? 0) - (nodePosition[ra] ?? 0)
+      const wy = (nodePosition[rb + 1] ?? 0) - (nodePosition[ra + 1] ?? 0)
+      const wz = (nodePosition[rb + 2] ?? 0) - (nodePosition[ra + 2] ?? 0)
+      const width = sqrt(wx * wx + wy * wy + wz * wz)
+      if (width > TINY && width < (girth * 2) / PI) {
+        const bag = bagHalfAngle(width, girth)
+        const push = (-0.5 * load * cos(bag)) / sin(bag) / width
+        applyInside(rig.rungB[r] ?? 0, push * wx, push * wy, push * wz)
+        applyInside(rig.rungA[r] ?? 0, -push * wx, -push * wy, -push * wz)
+      }
       const at = rig.rungAt[r] ?? 0
       const foot = rig.rungFoot[r] ?? 0
       const head = rig.rungHead[r] ?? 0
@@ -770,6 +787,22 @@ export const createRigStepper = (rig: Rig): RigStepper => {
           mirror,
         )
       }
+      // Vortices the stream drives cannot blow harder than the stream. Where the lattice says they do, cloth has
+      // folded one strip's vortex onto its neighbour's control point and the lattice has failed there, so its answer
+      // is held to the stream's own speed: idle on any sail that stands, and what keeps a collapsing one finite.
+      const speed = rhs[i] ?? 0
+      const inflowSize = inflow < 0 ? -inflow : inflow
+      if (inflowSize > speed) inducedInflow[i] = (inflow < 0 ? -1 : 1) * speed
+      const bx = inducedAtBound[o] ?? 0
+      const by = inducedAtBound[o + 1] ?? 0
+      const bz = inducedAtBound[o + 2] ?? 0
+      const atBound = sqrt(bx * bx + by * by + bz * bz)
+      if (atBound > speed) {
+        const hold = speed / atBound
+        inducedAtBound[o] = bx * hold
+        inducedAtBound[o + 1] = by * hold
+        inducedAtBound[o + 2] = bz * hold
+      }
     }
   }
 
@@ -850,7 +883,9 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       const pressure = 0.5 * airDensity * speed * speed * area
       const facing = min(1, max(-1, (ux * nx + uy * ny + uz * nz) / speed))
       const facingSize = facing < 0 ? -facing : facing
-      const plate = (1 - held) * plateNormalForce(facingSize)
+      // A bag with the wind blowing into its hollow holds more than a flat plate does: the cup against the disc.
+      const hollow = max(0, camber * (facing < 0 ? -1 : 1))
+      const plate = (1 - held) * plateNormalForce(facingSize) * (1 + cupGain * hollow)
       const push = pressure * plate * (facing < 0 ? -1 : 1)
       fx += push * nx
       fy += push * ny

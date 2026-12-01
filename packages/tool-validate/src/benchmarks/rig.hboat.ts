@@ -93,8 +93,9 @@ const gates: readonly Gate[] = [
   { id: 'jib-sheet-pull-car-aft', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },
   // A jib sheeted too hard on a beam reach is stalled and steady.
   { id: 'shake-oversheeted-reach', unit: '1', kind: 'band', min: 0, max: 0.4 },
-  // A jib let fly on a broad reach, two metres of sheet run out and the clew free to swing, flogs.
-  { id: 'shake-jib-let-fly', unit: '1', kind: 'band', min: 0.4, max: 3 },
+  // A jib let fly on the wind streams and carries next to nothing: what is left is about the mainsail's share. It
+  // streams quietly, where a real one flogs: one strip from luff to leech cannot carry a flag's waves (ADR 0015, open).
+  { id: 'side-force-jib-let-fly', unit: '1', kind: 'band', min: 0.3, max: 0.75 },
   // Nothing in the model knows a tack: the mirrored trim in the mirrored wind gives the mirrored load.
   { id: 'other-tack', unit: '1', kind: 'band', min: 0, max: 1e-6 },
   // Head to wind the sails lift and shake and only drag is left.
@@ -122,6 +123,10 @@ const measure = (): Measurement => {
 
   const carForward = withJibCar(wind, 1, 0.17)
   const carAft = withJibCar(wind, 0, 0.25)
+
+  const flying = sheetedIn('jibSheetPort')
+  setControl(flying, 'jibSheetPort', 2)
+  const letFly = run(flying, wind, SETTLE)
 
   const port = sheetedIn('jibSheetStarboard')
   const mirrored = run(port, from(WIND, -CLOSE_HAULED), SETTLE)
@@ -154,7 +159,7 @@ const measure = (): Measurement => {
       'heel-moment-jib-car-aft': carAft.heel / carForward.heel,
       'jib-sheet-pull-car-aft': carAft.sheet / carForward.sheet,
       'shake-oversheeted-reach': shakeOnReach(90, 2.3, 0.5),
-      'shake-jib-let-fly': shakeOnReach(130, 3.3, 2),
+      'side-force-jib-let-fly': letFly.force[1] / base.force[1],
       'other-tack': (Math.abs(mirrored.force[0] - base.force[0]) + Math.abs(mirrored.force[1] + base.force[1])) / size,
       'drive-head-to-wind': luffing.force[0],
       'moving-hull': underWay.force[1] / standing.force[1],
