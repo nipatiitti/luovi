@@ -7,6 +7,7 @@ import { benchmark as bandHs } from './ocean.band-hs.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
 import { benchmark as rigBrig } from './rig.brig.ts'
 import { benchmark as rigDeterminism } from './rig.determinism.ts'
+import { benchmark as rigGenoa } from './rig.genoa.ts'
 import { benchmark as rigHboat } from './rig.hboat.ts'
 import { benchmark as rigSection } from './rig.section.ts'
 import { benchmark as rigSpinnaker } from './rig.spinnaker.ts'
@@ -19,6 +20,7 @@ export const benchmarks: readonly Benchmark[] = [
   tailVariance,
   rigSection,
   rigHboat,
+  rigGenoa,
   rigSquare,
   rigSpinnaker,
   rigBrig,
