@@ -41,6 +41,7 @@ export const createHull = (lines: HullLines, options: PrepareOptions = {}): Prep
     strip,
     length: (n - 1) * h,
     sharpnessIntegral: runningIntegral(sections.sharpness, h),
+    canoeSharpnessIntegral: runningIntegral(sections.canoeSharpness, h),
     turningIntegral: runningIntegral(sections.turning, h),
     workspace: createWorkspace(n, layout.sliceSlots, MEMORY_BLOCKS),
   }

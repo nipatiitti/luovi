@@ -131,6 +131,7 @@ interface StationOutlines {
   /** The whole, thickened for the boundary-element solve. */
   readonly solve: Float64Array
   readonly sharpness: number
+  readonly canoeSharpness: number
   readonly turning: number
 }
 
@@ -164,13 +165,16 @@ const stationOutlines = (lines: HullLines, halves: readonly Float64Array[], x: n
   // Sharpness and turning share at the design attitude: upright, the surface at the datum waterline.
   const draft = max(0, -low)
   const canoeDraft = max(0, -canoeLow)
-  let radius = smallestBilgeRadius(canoe)
-  if (deepest !== null) radius = min(radius, deepest.edgeRadius)
-  const sharpness = draft > 0 && radius < Infinity ? exp(-radius / draft / hullLaw.sharpnessRadius.value) : 0
+  const sharpnessOf = (radius: number, depth: number): number =>
+    depth > 0 && radius < Infinity ? exp(-radius / depth / hullLaw.sharpnessRadius.value) : 0
+  const bilge = smallestBilgeRadius(canoe)
+  const sharpness = sharpnessOf(deepest === null ? bilge : min(bilge, deepest.edgeRadius), draft)
+  // The canoe body's own, on its own draft: what it sheds of its own entrained water where it narrows or rises aft.
+  const canoeSharpness = sharpnessOf(bilge, canoeDraft)
   const bladeDepth = deepest === null ? 0 : -deepest.tipZ
   const turning =
     deepest !== null && bladeDepth > 0 ? (deepest.hinge * max(0, bladeDepth - canoeDraft)) / bladeDepth : 0
-  return { whole, canoe, solve, sharpness, turning }
+  return { whole, canoe, solve, sharpness, canoeSharpness, turning }
 }
 
 /**
@@ -204,6 +208,7 @@ export const prepareSections = (lines: HullLines, options: PrepareOptions = {}):
   const heelCount = heels.length
   const x = new Float64Array(stationCount)
   const sharpness = new Float64Array(stationCount)
+  const canoeSharpness = new Float64Array(stationCount)
   const turning = new Float64Array(stationCount)
   // Per station and heel row: the lowest table level and the step between levels.
   const levelBase = new Float64Array(stationCount * heelCount)
@@ -215,6 +220,7 @@ export const prepareSections = (lines: HullLines, options: PrepareOptions = {}):
     x[i] = xi
     const outlines = stationOutlines(lines, halves, xi)
     sharpness[i] = outlines.sharpness
+    canoeSharpness[i] = outlines.canoeSharpness
     turning[i] = outlines.turning
     const whole = new Float64Array(outlines.whole.length)
     const canoe = new Float64Array(outlines.canoe.length)
@@ -289,5 +295,5 @@ export const prepareSections = (lines: HullLines, options: PrepareOptions = {}):
     }
   }
 
-  return { stationCount, x, spacing, sharpness, turning, sample }
+  return { stationCount, x, spacing, sharpness, canoeSharpness, turning, sample }
 }

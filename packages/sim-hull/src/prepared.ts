@@ -12,10 +12,11 @@ export interface PreparedHull extends HullModel {
   /** m, the hull's length from the first station to the last, along which the water slices run. */
   readonly length: number
   /**
-   * m, running integrals from the bow of the sharpness and of the turning share, for slice cell averages. The second is
+   * m, running integrals from the bow of the sharpness, the canoe body's own and the turning share, for slice cell averages. The second is
    * also a turning section's share times its mean distance aft of the hinge line.
    */
   readonly sharpnessIntegral: Float64Array
+  readonly canoeSharpnessIntegral: Float64Array
   readonly turningIntegral: Float64Array
   readonly workspace: Workspace
 }

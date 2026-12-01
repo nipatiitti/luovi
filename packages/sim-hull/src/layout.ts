@@ -35,7 +35,7 @@ export const SLICE = {
   wakeArea: 5,
   /** m, the hull's sideways travel through the water since the wake was shed: the wake stays where the water is. */
   wakeOffset: 6,
-  /** Drafts of cross-flow travel, which grows the separated wake of a round section. */
+  /** m of cross-flow travel through the water, which grows the separated wake of a round section. */
   crossTravel: 7,
   /** m, the length of water over which the slice's loading has built up. */
   loadingLength: 8,

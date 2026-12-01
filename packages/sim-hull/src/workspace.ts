@@ -81,6 +81,11 @@ export interface Workspace {
   /** Running integrals from the bow of the sway added mass and of the depth, for slice cell averages. */
   readonly swayIntegral: Float64Array
   readonly depthIntegral: Float64Array
+  /**
+   * Running integral from the bow of the canoe body's own entrained area, the half ellipse of its depth (no more than
+   * the whole section's): a slice reads what of its section's fall is the canoe body's from its cell mean.
+   */
+  readonly canoeIntegral: Float64Array
   /** m^2, the sway added mass the hull's length lets each section carry (its ends lose some), and its running integral. */
   readonly entrained: Float64Array
   readonly entrainedIntegral: Float64Array
@@ -208,6 +213,7 @@ export const createWorkspace = (stationCount: number, sliceSlots: number, memory
     accelZ: station(),
     swayIntegral: station(),
     depthIntegral: station(),
+    canoeIntegral: station(),
     entrained: station(),
     entrainedIntegral: station(),
     camber: station(),

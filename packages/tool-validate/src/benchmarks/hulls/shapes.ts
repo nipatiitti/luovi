@@ -129,21 +129,34 @@ export const KVLCC2 = { length: 320, beam: 58, draft: 20.8, block: 0.81 } as con
 
 // Assumed, not KVLCC2's lines: each section a superellipse |y / b|^n + |z / d|^n = 1 below the waterline with vertical
 // sides above it. Amidships n = 20 is a box with a small bilge radius (midship coefficient 0.996 against KVLCC2's
-// 0.998); forward n falls to 2, an elliptic V bow without the bulb, and over the run it falls below 1, the hollow section
-// of a deep thin sternpost with the waterline still wide above it, cut up to 0.55 of the draft at the after
-// perpendicular. The ends' breadths and the parallel body's length are set so the block coefficient comes out at 0.817
-// against 0.810 (the benchmark logs it).
+// 0.998); forward n falls to 2, an elliptic V bow without the bulb. The run follows the body plan and profile of
+// Yasukawa and Yoshimura 2015, fig. 4, read off the printed grid: the keel stays on the base line to about 0.957 of the
+// length from the forward perpendicular, 14 m before the after perpendicular, and cuts up from there to the counter,
+// whose section at the after perpendicular reaches down to 0.18 of the draft; the waterline half breadth is 0.97 of the
+// midship's at station 2 (0.8 of the length), 0.67 at station 1 (0.9), 0.5 at station 1/2 and 0.31 at the after
+// perpendicular; the sections go from a box at the end of the parallel body to a round V by station 2 (n about 2.2,
+// read at mid draft) and over the last tenth to the wineglass, narrow at the keel with the waterline wide above it (n
+// about 0.65 at station 1/2: 2 to 6 m of half breadth below mid draft against 13 to 16 m at the waterline). Between the
+// stations read, each is linear in the length. The block coefficient comes out at 0.81 against 0.810 (the benchmark logs
+// it).
 const MIDSHIP_EXPONENT = 20
 const BOW_EXPONENT = 2
-const STERN_EXPONENT = 0.55
 /** Shares of the length from the forward perpendicular: the entrance, then the parallel body, then the run. */
 const ENTRANCE_END = 0.15
-const RUN_START = 0.74
-/** Waterline half breadths at the ends, over the midship half breadth. */
+/** Waterline half breadth at the forward perpendicular, over the midship half breadth. */
 const BOW_BREADTH = 0.25
-const STERN_BREADTH = 0.35
-/** The stern's cut-up: the draft at the after perpendicular over the full draft. */
-const STERN_DRAFT = 0.55
+/** The run as read from fig. 4: share of the length, then waterline half breadth over the midship's, then exponent. */
+const RUN: readonly (readonly [number, number, number])[] = [
+  [0.65, 1, MIDSHIP_EXPONENT],
+  [0.7, 1, 5],
+  [0.8, 0.97, 2.2],
+  [0.9, 0.67, 2],
+  [0.95, 0.5, 0.65],
+  [1, 0.31, 0.65],
+]
+/** Where the keel leaves the base line, and the counter's draft at the after perpendicular over the full draft. */
+const CUT_UP = 0.957
+const STERN_DRAFT = 0.18
 const SHIP_FREEBOARD = 10
 const SHIP_STATIONS = 81
 
@@ -163,9 +176,23 @@ const superellipse = (halfBreadth: number, draft: number, exponent: number): Sec
 /** Smooth from 0 to 1 over [0, 1]. */
 const ease = (s: number): number => 0.5 - 0.5 * cos(s * PI)
 
+/** The run's waterline half breadth and exponent at xi, linear between the stations read. */
+const runAt = (xi: number): readonly [number, number] => {
+  for (let k = 1; k < RUN.length; k += 1) {
+    const [x0, b0, n0] = RUN[k - 1] ?? [0, 1, MIDSHIP_EXPONENT]
+    const [x1, b1, n1] = RUN[k] ?? [1, 1, MIDSHIP_EXPONENT]
+    if (xi <= x1) {
+      const t = (xi - x0) / (x1 - x0)
+      return [b0 + (b1 - b0) * t, n0 + (n1 - n0) * t]
+    }
+  }
+  return [1, MIDSHIP_EXPONENT]
+}
+
 /** The KVLCC2-like bare hull; the body origin is midships on the waterline, where the moments are taken. */
 export const kvlcc2Like = (): HullLines => {
   const { length, beam, draft, block } = KVLCC2
+  const runStart = RUN[0]?.[0] ?? 1
   const stations: HullStation[] = []
   for (let k = 0; k < SHIP_STATIONS; k += 1) {
     const xi = k / (SHIP_STATIONS - 1)
@@ -176,11 +203,9 @@ export const kvlcc2Like = (): HullLines => {
       const s = ease(xi / ENTRANCE_END)
       breadth = BOW_BREADTH + (1 - BOW_BREADTH) * s
       exponent = BOW_EXPONENT + (MIDSHIP_EXPONENT - BOW_EXPONENT) * s
-    } else if (xi > RUN_START) {
-      const s = ease((1 - xi) / (1 - RUN_START))
-      breadth = STERN_BREADTH + (1 - STERN_BREADTH) * s
-      exponent = STERN_EXPONENT + (MIDSHIP_EXPONENT - STERN_EXPONENT) * s
-      depth = STERN_DRAFT + (1 - STERN_DRAFT) * s
+    } else if (xi > runStart) {
+      ;[breadth, exponent] = runAt(xi)
+      if (xi > CUT_UP) depth = STERN_DRAFT + (1 - STERN_DRAFT) * ease((1 - xi) / (1 - CUT_UP))
     }
     stations.push({ x: length / 2 - xi * length, outline: superellipse((breadth * beam) / 2, depth * draft, exponent) })
   }

@@ -106,6 +106,8 @@ export interface SectionTables {
   readonly spacing: number
   /** 0 for a round bilge to 1 for a knife edge, per station: how sharply the cross-flow must turn round the section. */
   readonly sharpness: Float64Array
+  /** The same for the canoe body alone, on its own draft: where a blade hangs below it, sharpness is the blade's. */
+  readonly canoeSharpness: Float64Array
   /** 0 to 1 per station: the share of the section that turns with the helm. */
   readonly turning: Float64Array
   /**

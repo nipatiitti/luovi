@@ -81,6 +81,15 @@ const cell = (integral: Float64Array, s: number, h: number, n: number): number =
 const canoeShareOf = (sway: number, canoeDepth: number): number =>
   sway > TINY ? min(1, (0.5 * PI * canoeDepth * canoeDepth) / sway) : 1
 
+const square = (x: number): number => x * x
+
+/** m^2, station i's canoe body's entrained area: the half ellipse of its depth, no more than the whole section's. */
+const canoeAreaOf = (section: Float64Array, i: number): number =>
+  min(
+    section[i * SECTION_STRIDE + SECTION.swayMass] ?? 0,
+    0.5 * PI * square(section[i * SECTION_STRIDE + SECTION.canoeDepth] ?? 0),
+  )
+
 /**
  * m/s, the section's own speed across the hull at s through still water, its blade unturned, weighed by the canoe
  * share of the slice's own cell as the slice's normal speed is; release scales the cell's sway added mass as there.
@@ -144,6 +153,7 @@ const sliceSections = (hull: PreparedHull, state: Float64Array): void => {
   const heave = (state[BODY.w] ?? 0) + u * sin(state[BODY.pitch] ?? 0)
   let sway = 0
   let depth = 0
+  let canoe = 0
   let fromBow = 0
   let fromStern = 0
   for (let i = 0; i < n; i += 1) {
@@ -163,10 +173,12 @@ const sliceSections = (hull: PreparedHull, state: Float64Array): void => {
       const p = s - SECTION_STRIDE
       sway += 0.5 * (swayHere + (section[p + SECTION.swayMass] ?? 0)) * h
       depth += 0.5 * (depthHere + (section[p + SECTION.depth] ?? 0)) * h
+      canoe += 0.5 * (canoeAreaOf(section, i) + canoeAreaOf(section, i - 1)) * h
       entrained += 0.5 * ((ws.entrained[i] ?? 0) + (ws.entrained[i - 1] ?? 0)) * h
     }
     ws.swayIntegral[i] = sway
     ws.depthIntegral[i] = depth
+    ws.canoeIntegral[i] = canoe
     ws.entrainedIntegral[i] = entrained
     const before = max(0, i - 1)
     const after = min(n - 1, i + 1)
@@ -232,28 +244,33 @@ const updateStationFlow = (
 }
 
 /**
- * The slice's cross-flow drag per unit length over density: attached, the separated wake of a section (grown over
- * drafts of cross-flow travel, which this advances in the slice's state); let go, a plate's at no more than the
- * section's own cross-flow coefficient. air is the station's aired
+ * How far the separation of a section's cross-flow has grown, from nothing to whole (the impulsive-start curve): for a
+ * round section over drafts of sideways travel through the water, at once for a sharp edge. The travel, m, is the
+ * slice's, measured against the draft of the section it is at now. Counted in the drafts of each moment instead, a
+ * slice passing a hull's fine bow, where the draft is nearly nothing, ran up most of a draft's travel there and reached
+ * midships with its separation grown at any leeway.
+ */
+const separationGrown = (crossTravel: number, depth: number, sharpness: number): number => {
+  const growth = law.travel * (1 - sharpness) * depth
+  return growth > TINY ? 1 - exp(-crossTravel / growth) : 1
+}
+
+/**
+ * The slice's cross-flow drag per unit length over density: attached, the separated wake of a section, grown as far
+ * as grown says; let go, a plate's at no more than the section's own cross-flow coefficient. air is the station's aired
  * share of its blade span, share the attachment's held share of the linear loading.
  */
 const crossFlowDrag = (
-  state: Float64Array,
-  o: number,
   wrel: number,
   ut: number,
   depth: number,
   sharpness: number,
+  grown: number,
   share: number,
   air: number,
-  dt: number,
 ): number => {
   if (depth <= TINY) return 0
-  const crossTravel = (state[o + SLICE.crossTravel] ?? 0) + (abs(wrel) * dt) / depth
-  state[o + SLICE.crossTravel] = crossTravel
   const cd = law.round + (law.sharp - law.round) * sharpness
-  const growth = law.travel * (1 - sharpness)
-  const grown = growth > TINY ? 1 - exp(-crossTravel / growth) : 1
   // On the aired share of the span the separated lee face is at ambient pressure, not at wake suction.
   const aired = 1 - air * (1 - law.aired / law.sharp)
   const attachedDrag = 0.5 * cd * aired * grown * depth * abs(wrel) * wrel
@@ -318,6 +335,8 @@ export const lateralForces = (
     const release = 1 - (1 - law.release) * fa0
     const a0 = cell(ws.swayIntegral, s0, h, n) * release
     const a1 = cell(ws.swayIntegral, s1, h, n) * release
+    const canoe0 = cell(ws.canoeIntegral, s0, h, n) * release
+    const canoe1 = cell(ws.canoeIntegral, s1, h, n) * release
     const entrained = cell(ws.entrainedIntegral, s1, h, n) * release
     const depth = cell(ws.depthIntegral, sm, h, n)
     const sharpness = cell(hull.sharpnessIntegral, sm, h, n)
@@ -386,6 +405,9 @@ export const lateralForces = (
     const attachment = updateStationFlow(hull, state, ci, s1, ratio, ut, wrel, loadingLength, dt, gravity)
     const air = state[flow + STATION_FLOW_STRIDE * ci + 1] ?? 0
     const share = heldShare(attachment)
+    const crossTravel = (state[o + SLICE.crossTravel] ?? 0) + abs(wrel) * dt
+    state[o + SLICE.crossTravel] = crossTravel
+    const grown = separationGrown(crossTravel, depth, sharpness)
 
     const before = held
     // Where the section's own sideways speed changes along the hull (a heeled hull's centreline curving out and back,
@@ -405,7 +427,24 @@ export const lateralForces = (
     if (!loading) {
       const base = target * linear > 0 ? target : 0
       const newHeld = abs(base * share) < abs(held) ? base * share : held
-      shed = held - newHeld
+      // What a section lets go is shed into the wake only as far as it can leave it behind. A sharp edge leaves all of
+      // it. A closed round body in potential flow takes back at its after end what it gave at its fore end and has no
+      // net side force (Letcher 1966, eq. 12-11), and a bare canoe body's side force grows much faster than its leeway
+      // as its bilge separates (Geldermans 2018, fig. 4.5): it sheds the share its separation has grown to, or its own
+      // sharpness if more, and hands the rest back to the hull as the reversible hand-back above does. Across a keel's
+      // after edge both parts fall within one step, so what is let go is split by how much each part's entrained area
+      // fell: the blade's sheds in full and the canoe body's by its own sharpness and its own separation. What is let go
+      // beyond the held momentum of the area lost is the wake taking over the slice's load: that is shed in full.
+      const bladeFall = max(0, a0 - canoe0 - (a1 - canoe1))
+      const canoeFall = max(0, canoe0 - canoe1)
+      const canoeSharpness = cell(hull.canoeSharpnessIntegral, s0, h, n)
+      const canoeShed = canoeSharpness + (1 - canoeSharpness) * grown
+      const fall = bladeFall + canoeFall
+      const released = held - newHeld
+      const areaShare =
+        fall > 0 && abs(released) > TINY_LOADING ? min(1, (abs(held) * fall) / (max(a0, TINY) * abs(released))) : 0
+      const kept = areaShare > 0 ? (areaShare * canoeFall * (1 - canoeShed)) / fall : 0
+      shed = released * (1 - kept)
       travelShed = shed
       linear = base
       held = newHeld
@@ -438,7 +477,7 @@ export const lateralForces = (
     const washMid = wakeArea > 0 ? (wake + 0.5 * shed) / wakeArea : 0
     wake += shed
 
-    const drag = crossFlowDrag(state, o, wrel, ut, depth, sharpness, share, air, dt)
+    const drag = crossFlowDrag(wrel, ut, depth, sharpness, grown, share, air)
     const dPconv = held - before + shed
     const fNormal = -density * h * (dPconv / dt + drag)
     // Suction along the chord, fading as the loading saturates; and the wake's energy is paid for.

@@ -88,35 +88,31 @@ export const benchmark: Benchmark = {
     // more), as the mean of each hull's runs: the law's own hold-out over 35 hulls records the mean per hull, 7 percent
     // low to 13 percent high (h1b-holdout), so a hull's mean outside 0.80 to 1.20 is a regression, not scatter.
     ...HULLS.map((name): Gate => ({ id: `${name}.mean`, unit: '1', kind: 'band', min: 0.8, max: 1.2 })),
-    // Each run. The band was 0.80 to 1.20 and its top is widened to 1.30 by the owner's rule of 2026-12-01 (a miss whose
-    // effect on handling is minimal widens its band, with the effect stated): the runs average 13 percent high and the
-    // worst, the wide shallow Sysser 33 at 3 degrees of leeway, 23 percent. A hull that makes that much more side force
-    // sails with that much less leeway, 0.4 of a degree at a sailing leeway of 3 to 4 degrees and 0.7 in the worst run,
-    // which is not felt at the helm and changes nothing in kind. The cause is known in part: the hold-out's 4 percent
-    // was measured with the rudder washed out, and ADR 0014 expected hull and keel to show about 10 percent strong once
-    // the rudder took its share, as it does here.
+    // Each run. The band was 0.80 to 1.20 and its top is widened to 1.25 by the owner's rule of 2026-12-01 (a miss whose
+    // effect on handling is minimal widens its band, with the effect stated): the runs average 10 percent high and one,
+    // the wide shallow Sysser 33 at 3 degrees of leeway, is 21 percent high, over the band by 0.012. A hull that makes
+    // that much more side force sails with that much less leeway, a third of a degree at a sailing leeway of 3 to 4
+    // degrees and 0.65 in that run, which is not felt at the helm and changes nothing in kind. The cause is the
+    // rudder's share, not the canoe body: with the canoe body shedding nothing at all that run stays at 1.21, and on
+    // Sysser 33 the rudder carries 15 to 19 percent of the side force because the keel's wash takes 0.73 of the
+    // rudder's leeway at 3 degrees where the tank takes 0.85 (hull.rudder, ADR 0014's keel wash item).
     ...HULLS.flatMap((name) =>
       Array.from({ length: RUNS_PER_HULL }, (_, i): Gate => ({
         id: `${name}.run${String(i + 1)}`,
         unit: '1',
         kind: 'band',
         min: 0.8,
-        max: 1.3,
+        max: 1.25,
       })),
     ),
     // A bare canoe body's side force at 9 degrees of leeway over that at 3. Geldermans 2018 (fig. 4.5) measured 0.7,
     // 2.0 and 4.2 N at 3, 6 and 9 degrees on her bare hull, a ratio of 6.0 where a force linear in leeway gives 3.0: a
-    // round body lifts little until its cross-flow separates. The band was 4 to 8 and its bottom is widened to 3.5 by
-    // the same rule: the law sheds a round canoe body's sideways momentum as it does a keel's, so the bare hull lifts
-    // two to three times too much at 3 degrees and the ratio is 3.9. On a boat with a keel the canoe body carries about
-    // a tenth of the side force and the effect is part of the 0.4 of a degree above. A hull sailed with no keel or with
-    // its board up would make about half the leeway it should at small side loads, which a player could notice; no such
-    // boat is in the fleet. The repair that hands the unseparated share back to the hull was measured three times and
-    // withdrawn: it brings this ratio to 5.6 and the Delft runs to 0.89 to 1.08, but it loses the stern's lift on the
-    // ship form (Y'v of 0.22 against the measured 0.315, which is the run shedding in full) and takes the Delft wash at
-    // 3 degrees to 0.62 against the tank's 0.85. The tanks disagree here and the gap stays open (ADR 0014, status note
-    // of 2026-12-01).
-    { id: 'bareGrowth', unit: '1', kind: 'band', min: 3.5, max: 8 },
+    // round body lifts little until its cross-flow separates. Her lines are not published, so the gate is on this
+    // growth, the finding, and not on the force; 4 to 8 holds the measured 6.0 clear of the linear 3.0. The law shed a
+    // round canoe body's sideways momentum as it does a keel's and read 3.9; it now sheds what the body's separation
+    // has grown to and hands the rest back (slices.ts), and a hull sailed with no keel no longer makes half the leeway
+    // it should at small loads.
+    { id: 'bareGrowth', unit: '1', kind: 'band', min: 4, max: 8 },
   ],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),
