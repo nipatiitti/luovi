@@ -12,7 +12,9 @@ export const NEAR_PLANE = 0.1
 
 export interface OrbitCamera {
   readonly mode: 'orbit'
-  /** m from the world origin, which the camera looks at. */
+  /** World m: the point the camera looks at and swings about, the origin or a ship the tool follows. */
+  readonly target: Vec3
+  /** m from the target. */
   readonly distance: number
   readonly yaw: number
   readonly pitch: number
@@ -66,7 +68,11 @@ export const cameraPose = (camera: Camera, crest = 0): CameraPose => {
   const up = cross(right, forward)
   const eye =
     camera.mode === 'orbit'
-      ? clampEye([-forward[0] * camera.distance, -forward[1] * camera.distance, -forward[2] * camera.distance])
+      ? clampEye([
+          camera.target[0] - forward[0] * camera.distance,
+          camera.target[1] - forward[1] * camera.distance,
+          camera.target[2] - forward[2] * camera.distance,
+        ])
       : clampEye(camera.position)
   return { eye, forward, right, up }
 }

@@ -12,9 +12,9 @@ import { createTonemapPass } from './tonemap.ts'
 
 /**
  * Timed passes, in frame order. The sea's compute work and its surface each have a pass of their own so the ocean's
- * costs (FFT with post and mips, foam, surface draw) read one by one.
+ * costs (FFT with post and mips, foam, surface draw) read one by one, and the opaque layers on the sea have theirs.
  */
-const PASSES = ['ocean FFT', 'ocean foam', 'ocean surface', 'scene', 'tonemap'] as const
+const PASSES = ['ocean FFT', 'ocean foam', 'ocean surface', 'layers', 'scene', 'tonemap'] as const
 type PassName = (typeof PASSES)[number]
 
 /** The camera as a layer sees it for one frame. */
@@ -26,8 +26,8 @@ export interface LayerView {
 }
 
 /**
- * Something another renderer draws into the scene, such as render-ocean's surface. Renderers may not import each other,
- * so the layer is this shape and the tool joins the two.
+ * Something another renderer draws into the scene, such as render-ocean's surface or render-ship's ships. Renderers may
+ * not import each other, so the layer is this shape and the tool joins the two.
  */
 export interface SceneLayer {
   /** The frame's uploads, before any pass is encoded. */
@@ -61,6 +61,11 @@ export interface LayerTarget {
 export interface SceneContent {
   /** The sea surface, drawn first in its own timed pass; without one the sky's planet ground shows. */
   readonly sea?: SceneLayer
+  /**
+   * Opaque, lit layers on the sea, such as ships, drawn after it in one timed pass and depth-tested against it, so the
+   * sea hides what lies under its surface; the sky then fills only what neither drew.
+   */
+  readonly layers: readonly SceneLayer[]
   /** xyz per marker in world metres. */
   readonly markers: Float32Array<ArrayBuffer>
   /** The highest the sea's surface can reach, m above mean level; the eye stays above it. Absent: flat water. */
@@ -68,8 +73,8 @@ export interface SceneContent {
 }
 
 /**
- * The frame as render-scene draws it: the sea, then the sky where the sea is not and markers into the HDR target, then
- * tone mapping onto the canvas.
+ * The frame as render-scene draws it: the sea, then the layers on it, then the sky where none of them is and markers
+ * into the HDR target, then tone mapping onto the canvas.
  */
 export interface SceneRenderer {
   readonly atmosphere: Atmosphere
@@ -140,14 +145,16 @@ export const createSceneRenderer = async (
       const pose = cameraPose(settings.camera, content.crest)
       const aspect = width / height
       camera.write(cameraUniform(pose, aspect))
-      content.sea?.prepare({
+      const view: LayerView = {
         eye: pose.eye,
         viewProjectionFrom: (origin) =>
           viewProjection(
             { ...pose, eye: [pose.eye[0] - origin[0], pose.eye[1] - origin[1], pose.eye[2] - origin[2]] },
             aspect,
           ),
-      })
+      }
+      content.sea?.prepare(view)
+      for (const layer of content.layers) layer.prepare(view)
       atmosphere.setSunDirection(sunDirection(settings.sunElevation, settings.sunAzimuth))
       const exposure = 2 ** -settings.exposureValue
       tonemap.setScale([exposure / whitePoint[0], exposure / whitePoint[1], exposure / whitePoint[2]])
@@ -166,12 +173,18 @@ export const createSceneRenderer = async (
       if (foam === undefined) emptyPass('ocean foam').end()
       else foam(encoder, timestamps?.writesFor('ocean foam'))
       // The sea clears the target and draws first, alone, so its timestamp is the surface draw and nothing else. The
-      // sky then fills only what is still at the far plane, and the markers depth-test against the sea.
+      // layers then depth-test against it, the sky fills only what is still at the far plane, and the markers
+      // depth-test against everything drawn.
       const seaPass = encoder.beginRenderPass(
         hdrPassDescriptor(hdr, 'ocean surface', { first: true, last: false }, timestamps?.writesFor('ocean surface')),
       )
       content.sea?.draw(seaPass, sceneGroups)
       seaPass.end()
+      const layerPass = encoder.beginRenderPass(
+        hdrPassDescriptor(hdr, 'layers', { first: false, last: false }, timestamps?.writesFor('layers')),
+      )
+      for (const layer of content.layers) layer.draw(layerPass, sceneGroups)
+      layerPass.end()
       const scenePass = encoder.beginRenderPass(
         hdrPassDescriptor(hdr, 'scene', { first: false, last: true }, timestamps?.writesFor('scene')),
       )
