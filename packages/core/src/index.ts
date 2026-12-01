@@ -2,6 +2,7 @@ export { TICKS_PER_SECOND } from './clock.ts'
 export { type CitedValue, CitedValueSchema } from './cited.ts'
 export type { AtmosphereTable, CoxMunkTable, Rgb, WaterOpticsTable, WhitecapTable } from './tables.ts'
 export { fnv1a32, FNV_OFFSET_BASIS, hashState } from './hash.ts'
+export { canonical, canonicalHash } from './canonical.ts'
 export { createRng, type Rng } from './rng.ts'
 
 export { ContractError, type ContractName } from './contracts/error.ts'

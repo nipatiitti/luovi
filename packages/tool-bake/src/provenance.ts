@@ -1,7 +1,6 @@
-import { fnv1a32, type HullBlock, type ParsedAuthoredShip, type Provenance } from '@luovi/core'
+import { canonicalHash, type HullBlock, type ParsedAuthoredShip, type Provenance } from '@luovi/core'
 import { abs } from '@luovi/core/math'
 import { hydrostatics } from './hydrostatics.ts'
-import { canonical } from './serialise.ts'
 
 // The provenance record's own parts (GLOSSARY: Provenance record, Bake check): the tool's version, the hash of the
 // authored input and each printed figure the loft is checked against. No timestamp and no commit, so a re-bake of the
@@ -11,7 +10,7 @@ import { canonical } from './serialise.ts'
 export const BAKE_VERSION = 'tool-bake 1'
 
 /** FNV-1a 32 over the canonical text of the parsed authored ship, defaults filled. */
-export const sourceHash = (authored: ParsedAuthoredShip): number => fnv1a32(canonical(authored))
+export const sourceHash = (authored: ParsedAuthoredShip): number => canonicalHash(authored)
 
 type Check = Provenance['checks'][number]
 
