@@ -3,7 +3,21 @@
 import type { ShipDefinition } from '@luovi/core'
 
 export const ship = {
-  "controls": [],
+  "controls": [
+    {
+      "blade": "rudder",
+      "id": "helm",
+      "kind": "pivot",
+      "max": 0.6109,
+      "min": -0.6109,
+      "rate": {
+        "src": "Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model",
+        "value": 2.0944,
+      },
+      "rest": 0,
+      "src": "Estimate: the series gives no helm; 35 degrees either way, about where a yacht rudder stalls, and at rest amidships",
+    },
+  ],
   "hull": {
     "blades": [
       {
@@ -607,7 +621,7 @@ export const ship = {
         "stations": 131,
       },
     },
-    "sourceHash": 2879426049,
+    "sourceHash": 2328886011,
     "sources": [
       {
         "id": "DSYHS",

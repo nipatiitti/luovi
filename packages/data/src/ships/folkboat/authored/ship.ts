@@ -2105,6 +2105,21 @@ export const ship: AuthoredShip = {
   ],
   loadConditions: { sailing: { items: ['boat'] } },
   tunings: {},
-  controls: [],
+  controls: [
+    {
+      id: 'helm',
+      kind: 'pivot',
+      blade: 'keel',
+      // rad, 35 degrees either way.
+      min: -0.6109,
+      max: 0.6109,
+      rest: 0,
+      src: 'Estimate: her sources give no stop; 35 degrees either way, where a keel-hung rudder usually stops, and at rest amidships',
+      rate: {
+        value: 2.0944,
+        src: 'Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model',
+      },
+    },
+  ],
   checks: { beam: { printed: { value: 2.25, src: 'GOB: beam 7.38 ft' }, tolerance: 0.005 } },
 }

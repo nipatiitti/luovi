@@ -3129,6 +3129,21 @@ export const ship: AuthoredShip = {
   ],
   loadConditions: { towed: { items: ['model'] } },
   tunings: {},
-  controls: [],
+  controls: [
+    {
+      id: 'helm',
+      kind: 'pivot',
+      blade: 'rudder',
+      // rad, 35 degrees either way.
+      min: -0.6109,
+      max: 0.6109,
+      rest: 0,
+      src: 'Estimate: the series gives no helm; 35 degrees either way, about where a yacht rudder stalls, and at rest amidships',
+      rate: {
+        value: 2.0944,
+        src: 'Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model',
+      },
+    },
+  ],
   checks: {},
 }
