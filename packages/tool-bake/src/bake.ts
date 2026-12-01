@@ -2,8 +2,6 @@ import {
   composeRig,
   ContractError,
   type HullStation,
-  type MassItem,
-  type ParsedAuthoredShip,
   parseAuthoredShip,
   parseShip,
   resolveLoad,
@@ -17,6 +15,7 @@ import { bladeFromPlanform } from './blades.ts'
 import { combine, type Flotation, floatUpright, rigWeight, type Weight } from './flotation.ts'
 import { hydrostatics } from './hydrostatics.ts'
 import { loftHull } from './loft.ts'
+import { bakeMassItems } from './mass.ts'
 import { BAKE_VERSION, bakeChecks, misses, sourceHash } from './provenance.ts'
 
 // One ship's bake (ADR 0009, ADR 0016): its authored source in, its ship definition out. Every ship goes through the
@@ -44,17 +43,6 @@ const roundStation = (station: HullStation): HullStation => ({
   x: micrometre(station.x),
   outline: station.outline.map(([y, z]): [number, number] => [micrometre(y), micrometre(z)]),
 })
-
-/** Radii of gyration about the body axes through the item's centre become the tensor's diagonal, m r^2. */
-const massItem = (item: ParsedAuthoredShip['massItems'][number]): MassItem => {
-  const { inertia, ...rest } = item
-  if (inertia.kind === 'tensor') return { ...rest, inertia: inertia.tensor }
-  const [rx, ry, rz] = inertia.radii
-  return {
-    ...rest,
-    inertia: { xx: item.mass * rx * rx, yy: item.mass * ry * ry, zz: item.mass * rz * rz, xy: 0, xz: 0, yz: 0 },
-  }
-}
 
 /**
  * The slice method's table at the design flotation, converted to the contract's basis, and the factor it was converted
@@ -89,7 +77,7 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
   const stations = loft.stations.map(roundStation)
   const blades = authored.hull.blades.map(bladeFromPlanform)
   const shape = { stations, blades }
-  const massItems = authored.massItems.map(massItem)
+  const massItems = bakeMassItems(authored)
   const deckHeight = authored.hull.deckHeight.value
 
   const checks = bakeChecks(authored.checks, shape)

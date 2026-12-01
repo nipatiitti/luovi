@@ -149,10 +149,10 @@ const AuthoredHullSchema = v.strictObject({
 })
 
 /**
- * A mass item as its source gives it. Inertia about the item's own centre comes either as radii of gyration about the
- * body axes through it or as the whole tensor.
+ * A mass item as its source gives it: a body with its mass, centre and inertia about that centre, which comes either
+ * as radii of gyration about the body axes through it or as the whole tensor.
  */
-const AuthoredMassItemSchema = v.strictObject({
+const AuthoredBodySchema = v.strictObject({
   id,
   /** kg. */
   mass: v.pipe(v.number(), v.finite(), v.gtValue(0)),
@@ -165,6 +165,58 @@ const AuthoredMassItemSchema = v.strictObject({
   ]),
   src: text,
 })
+
+/** m, a body-frame offset from a point of the rig, for a fitting beside a spar's axis. */
+const OffsetSchema = v.optional(Vec3Schema)
+
+/**
+ * A point a rod passes through: body coordinates, m, or a point of the base rig where it stands at rest, so that it
+ * follows the rig as the rig is authored: a node by id, or a point a fraction of a spar's length from its heel to its
+ * tip. A rod is in every load condition and a sail set is not always bent on, so the point is the base rig's.
+ */
+const RodPointSchema = v.union([
+  Vec3Schema,
+  v.strictObject({ node: id, offset: OffsetSchema }),
+  v.strictObject({ spar: id, at: v.pipe(v.number(), v.minValue(0), v.maxValue(1)), offset: OffsetSchema }),
+])
+
+/**
+ * A wire, a strut or a stock: uniform rods along a path, each piece between two points a rod of no thickness, whose
+ * mass, centre and inertia tool-bake computes. The mass is per metre of the path (`linearMass`, kg/m) or the whole
+ * rod's (`mass`, kg) spread evenly along it.
+ */
+const AuthoredRodSchema = v.pipe(
+  v.strictObject({
+    id,
+    kind: v.literal('rod'),
+    path: v.pipe(v.array(RodPointSchema), v.minLength(2)),
+    linearMass: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0))),
+    mass: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0))),
+    src: text,
+  }),
+  v.check((rod) => (rod.linearMass === undefined) !== (rod.mass === undefined), 'Expected a linearMass or a mass'),
+)
+
+/**
+ * Lead whose mass tool-bake solves: the ballast items that name one load condition together bring it to `target.mass`
+ * (kg), as a class rule's corrector weights bring a weighed boat to its minimum, split between them in proportion to
+ * their shares. What is weighed is the load condition's other mass items and every spar of the base rig, the sails off,
+ * as a class weighs a boat with her mast and boom. Its inertia is radii of gyration, so it follows the solved mass.
+ */
+const AuthoredBallastSchema = v.strictObject({
+  id,
+  kind: v.literal('ballast'),
+  /** m. */
+  centre: Vec3Schema,
+  /** m, about x (roll), y (pitch) and z (yaw). */
+  radii: Vec3Schema,
+  target: v.strictObject({ loadCondition: id, mass: PositiveCitedSchema }),
+  /** This item's part of the lead, against the shares of the other ballast items that name the same load condition. */
+  share: v.pipe(v.number(), v.finite(), v.gtValue(0)),
+  src: text,
+})
+
+const AuthoredMassItemSchema = v.union([AuthoredBodySchema, AuthoredRodSchema, AuthoredBallastSchema])
 
 /** A printed figure the lofted ship must reproduce, and by how much it may miss, in the figure's unit. */
 const PrintedCheckSchema = v.strictObject({
@@ -201,7 +253,6 @@ export const AuthoredShipSchema = v.strictObject({
    * line to set until the rig carries shrouds (ADR 0015, Open).
    */
   tunings: v.record(id, TuningSchema),
-
   controls: v.array(HullControlSchema),
   checks: PrintedChecksSchema,
 })

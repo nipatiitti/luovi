@@ -6,9 +6,68 @@ import type { AuthoredShip } from '@luovi/core'
 // pole and the rig's free corners are the rig block's, and the base rig's mast joins every load condition as a rod
 // less its bending tip's share, which the rig carries (flexTipMass).
 // What the rig vocabulary does not carry is here: the standing rigging's wires, the spreaders, the mast's fittings and
-// halyards. The wires and spreaders lie where the class model's rig compiler puts them for its default tuning (4.79
-// degrees of rake with 30 mm of prebend), a few centimetres from the straight mast of the rig block. The crew is one
-// item on the centreplane that the crew control moves between the rails.
+// halyards. The wires, spreaders and halyards are rods the bake computes, hung on the rig block's straight mast where it
+// stands at rest, so they follow its rake; their deck ends are the class model's fittings. The corrector lead is what
+// the bake solves to bring the weighed boat to the class minimum. The crew is one item on the centreplane that the crew
+// control moves between the rails.
+
+/** The mast's fore-and-aft section, 116 mm (ORC2020 DiaL): a tang on its front face is half of it forward of the axis. */
+const FRONT_FACE = 0.058
+/** The mast's athwartships section, 80 mm (ORC2020): a shroud tang or spreader root on its side is half of it out. */
+const SIDE = 0.04
+/** Fractions of the 9.4 m mast from its heel (A.3.2), as the rig block measures them. */
+const MAST_LENGTH = 9.4
+/** The lower shrouds' tangs: 3520 above band 1 (A.3.2), which is 550 above the heel (CR2022 3.5.2.7). */
+const AT_LOWER_TANGS = (0.55 + 3.52) / MAST_LENGTH
+/** The spreader roots: the class model's spreader brackets, 4.22 m up the mast from its heel. */
+const AT_SPREADERS = 4.22 / MAST_LENGTH
+/** 0.08 kg/m: 4 mm 1x19 (CR2022 3.5.2.9) (Estimate: catalogue 316 wire). */
+const WIRE_4MM = 0.08
+
+/** y is +1 for the port item and -1 for the starboard one. */
+const spreaderTip = (y: 1 | -1): { spar: string; at: number; offset: [number, number, number] } => ({
+  spar: 'mast',
+  at: AT_SPREADERS,
+  offset: [-(FRONT_FACE + 0.19), y * 0.83, 0],
+})
+/** The class model's eye bolts on the side deck (A.2.1, decision D3), the upper shrouds' aft of the lowers'. */
+const aftEyeBolt = (y: 1 | -1): [number, number, number] => [0.413, y * 1.006, 0.629]
+const forwardEyeBolt = (y: 1 | -1): [number, number, number] => [0.534, y * 0.992, 0.632]
+
+const spreader = (id: string, y: 1 | -1): AuthoredShip['massItems'][number] => ({
+  id,
+  kind: 'rod',
+  path: [{ spar: 'mast', at: AT_SPREADERS, offset: [0, y * SIDE, 0] }, spreaderTip(y)],
+  mass: 0.45,
+  src: "Estimate: the class model's 0.45 kg aluminium spreader from the mast's side, level, its tip 0.83 m out (Fritz) and 0.19 m abaft the mast's aft face (North, Fritz), as a rod",
+})
+const upperShroud = (id: string, y: 1 | -1): AuthoredShip['massItems'][number] => ({
+  id,
+  kind: 'rod',
+  path: [{ node: 'hounds', offset: [0, y * SIDE, 0] }, spreaderTip(y), aftEyeBolt(y)],
+  linearMass: WIRE_4MM,
+  src: "From the tang at the hounds on the mast's side through the spreader tip to the aft eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as rods",
+})
+const lowerShroud = (id: string, y: 1 | -1): AuthoredShip['massItems'][number] => ({
+  id,
+  kind: 'rod',
+  path: [{ spar: 'mast', at: AT_LOWER_TANGS, offset: [0, y * SIDE, 0] }, forwardEyeBolt(y)],
+  linearMass: WIRE_4MM,
+  src: "From the tang 3520 above band 1 (A.3.2) on the mast's side to the forward eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as a rod",
+})
+const corrector = (
+  id: string,
+  centre: [number, number, number],
+  station: string,
+): AuthoredShip['massItems'][number] => ({
+  id,
+  kind: 'ballast',
+  centre,
+  radii: [0.15, 0.15, 0.1],
+  target: { loadCondition: 'weighed', mass: { value: 1450, src: 'CR2022 3.7.1: the weighed boat at least 1450 kg' } },
+  share: 1,
+  src: `CR2022 3.7.1 corrector lead under the deck at station ${station}, half of what brings the weighed boat to the 1450 kg minimum (decision D10); radii of gyration (Estimate: the class model's block of lead)`,
+})
 
 export const massItems: AuthoredShip['massItems'] = [
   {
@@ -135,17 +194,24 @@ export const massItems: AuthoredShip['massItems'] = [
   },
   {
     id: 'rudderStock',
-    mass: 4.73,
-    centre: [-2.835, 0, 0.115],
-    inertia: { kind: 'tensor', tensor: { xx: 0.5771, yy: 0.5771, zz: 0, xy: 0, xz: 0, yz: 0 } },
-    src: "CR2022 3.4.2, 25 mm solid stainless at 7.9 kg/dm^3 from the A.3.3 bearing to the tiller head (the head's height estimated), as a rod",
+    kind: 'rod',
+    // Its height between the two is the class model's: the head's is estimated.
+    path: [
+      [-2.835, 0, -0.49],
+      [-2.835, 0, 0.72],
+    ],
+    linearMass: 3.878,
+    src: "CR2022 3.4.2, 25 mm solid stainless at 7.9 kg/dm^3, 3.878 kg/m, standing vertical on station 1/2 (A.1.1, A.3.3) from the A.3.3 bearing to the tiller head (the head's height estimated), as a rod",
   },
   {
     id: 'tiller',
+    kind: 'rod',
+    path: [
+      [-2.835, 0, 0.77],
+      [-1.835, 0, 0.87],
+    ],
     mass: 1.5075,
-    centre: [-2.335, 0, 0.82],
-    inertia: { kind: 'tensor', tensor: { xx: 0.0013, yy: 0.1269, zz: 0.1256, xy: 0, xz: -0.0126, yz: 0 } },
-    src: "Estimate: the class model's tiller and extension, 1.0 m from the stock head; CR2022 3.4.6 leaves it free",
+    src: "Estimate: the class model's tiller and extension, 1.0 m from the stock head rising 0.1 m, as a rod; CR2022 3.4.6 leaves it free",
   },
   {
     id: 'mastFittings',
@@ -154,83 +220,36 @@ export const massItems: AuthoredShip['massItems'] = [
     inertia: { kind: 'tensor', tensor: { xx: 18.125, yy: 18.125, zz: 0.0073, xy: 0, xz: 0, yz: 0 } },
     src: "Estimate: the class model's tangs, sheaves, spreader brackets, crane (2.0 kg) and turnbuckles and toggles (0.9 kg), spread along the mast below the hounds",
   },
-  {
-    id: 'spreaderStarboard',
-    mass: 0.45,
-    centre: [0.5455, -0.436, 5.2474],
-    inertia: { kind: 'tensor', tensor: { xx: 0.0235, yy: 0.0023, zz: 0.0258, xy: -0.0073, xz: -0.0002, yz: -0.0006 } },
-    src: "Estimate: the class model's 0.45 kg aluminium spreader, 0.83 m (Fritz) swept 0.19 m aft (North, Fritz), as a rod",
-  },
-  {
-    id: 'spreaderPort',
-    mass: 0.45,
-    centre: [0.5455, 0.436, 5.2474],
-    inertia: { kind: 'tensor', tensor: { xx: 0.0235, yy: 0.0023, zz: 0.0258, xy: 0.0073, xz: -0.0002, yz: 0.0006 } },
-    src: "Estimate: the class model's 0.45 kg aluminium spreader, 0.83 m (Fritz) swept 0.19 m aft (North, Fritz), as a rod",
-  },
+  spreader('spreaderStarboard', -1),
+  spreader('spreaderPort', 1),
   {
     id: 'forestay',
-    mass: 0.6684,
-    centre: [1.9449, 0, 4.6843],
-    inertia: { kind: 'tensor', tensor: { xx: 3.3699, yy: 3.8882, zz: 0.5182, xy: 0, xz: 1.3215, yz: 0 } },
-    src: "The class model's 8.355 m forestay (Fritz's 136 cm mark) of 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as a rod",
+    kind: 'rod',
+    // The pin 1580 forward of station 8 (CR2022 3.5.2.14) on the deck there (A.1.2), as the class model reads it.
+    path: [{ node: 'hounds', offset: [FRONT_FACE, 0, 0] }, [3.47, 0, 0.795]],
+    linearMass: WIRE_4MM,
+    src: "From the tang at the hounds on the mast's front face to the pin 1580 forward of station 8 (CR2022 3.5.2.14), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as a rod",
   },
-  {
-    id: 'upperShroudStarboard',
-    mass: 0.6429,
-    centre: [0.4066, -0.7126, 4.6248],
-    inertia: { kind: 'tensor', tensor: { xx: 3.436, yy: 3.3844, zz: 0.0519, xy: 0.003, xz: 0.0192, yz: -0.3855 } },
-    src: "The class model's upper shroud from the tang through the spreader tip to the aft eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as rods",
-  },
-  {
-    id: 'upperShroudPort',
-    mass: 0.6429,
-    centre: [0.4066, 0.7126, 4.6248],
-    inertia: { kind: 'tensor', tensor: { xx: 3.436, yy: 3.3844, zz: 0.0519, xy: -0.003, xz: 0.0192, yz: 0.3855 } },
-    src: "The class model's upper shroud from the tang through the spreader tip to the aft eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as rods",
-  },
-  {
-    id: 'lowerShroudStarboard',
-    mass: 0.3663,
-    centre: [0.6079, -0.5159, 2.8703],
-    inertia: { kind: 'tensor', tensor: { xx: 0.6392, yy: 0.6122, zz: 0.0283, xy: -0.0043, xz: -0.0202, yz: -0.13 } },
-    src: "The class model's lower shroud from 3520 above band 1 (A.3.2) to the forward eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as a rod",
-  },
-  {
-    id: 'lowerShroudPort',
-    mass: 0.3663,
-    centre: [0.6079, 0.5159, 2.8703],
-    inertia: { kind: 'tensor', tensor: { xx: 0.6392, yy: 0.6122, zz: 0.0283, xy: 0.0043, xz: -0.0202, yz: 0.13 } },
-    src: "The class model's lower shroud from 3520 above band 1 (A.3.2) to the forward eye bolt (A.2.1, decision D3), 4 mm 1x19 (CR2022 3.5.2.9) at 0.080 kg/m (Estimate: catalogue 316 wire), as a rod",
-  },
+  upperShroud('upperShroudStarboard', -1),
+  upperShroud('upperShroudPort', 1),
+  lowerShroud('lowerShroudStarboard', -1),
+  lowerShroud('lowerShroudPort', 1),
   {
     id: 'backstay',
-    mass: 0.4633,
-    centre: [-1.9717, 0, 5.4278],
-    inertia: { kind: 'tensor', tensor: { xx: 3.5114, yy: 4.0915, zz: 0.5802, xy: 0, xz: -1.4273, yz: 0 } },
-    src: "The class model's backstay from the crane to the transom, 3 mm 1x19 (CR2022 3.5.2.9) at 0.045 kg/m (Estimate: catalogue 316 wire), as a rod",
+    kind: 'rod',
+    path: [{ node: 'crane' }, { node: 'transom' }],
+    linearMass: 0.045,
+    src: 'From the crane to the transom, where the rig block runs the backstay, 3 mm 1x19 (CR2022 3.5.2.9) at 0.045 kg/m (Estimate: catalogue 316 wire), as a rod',
   },
   {
     id: 'halyards',
+    kind: 'rod',
+    path: [{ node: 'mastHeel' }, { node: 'mainHead' }],
     mass: 1.6,
-    centre: [0.5769, 0, 5.6564],
-    inertia: { kind: 'tensor', tensor: { xx: 11.3171, yy: 11.409, zz: 0.0919, xy: 0, xz: 1.0199, yz: 0 } },
-    src: "Estimate: the class model's 1.6 kg of halyards, hoisted, along the mast to band 3 (CR2022 3.5.2.19 weighs the mast with them)",
+    src: "Estimate: the class model's 1.6 kg of halyards, hoisted, along the mast from its heel to band 3 (CR2022 3.5.2.19 weighs the mast with them), as a rod",
   },
-  {
-    id: 'correctorStation2',
-    mass: 32.2459,
-    centre: [-1.89, 0, 0.615],
-    inertia: { kind: 'tensor', tensor: { xx: 0.7255, yy: 0.7255, zz: 0.3225, xy: 0, xz: 0, yz: 0 } },
-    src: "CR2022 3.7.1 corrector lead under the deck at station 2, half of what brings the class model's weighed boat to the 1450 kg minimum (decision D10)",
-  },
-  {
-    id: 'correctorStation8',
-    mass: 32.2459,
-    centre: [1.89, 0, 0.704],
-    inertia: { kind: 'tensor', tensor: { xx: 0.7255, yy: 0.7255, zz: 0.3225, xy: 0, xz: 0, yz: 0 } },
-    src: "CR2022 3.7.1 corrector lead under the deck at station 8, half of what brings the class model's weighed boat to the 1450 kg minimum (decision D10)",
-  },
+  corrector('correctorStation2', [-1.89, 0, 0.615], '2'),
+  corrector('correctorStation8', [1.89, 0, 0.704], '8'),
   {
     id: 'certificateExcess',
     mass: 6,
