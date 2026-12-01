@@ -36,6 +36,9 @@
     },
     {
       "path": "./packages/tool-validate"
+    },
+    {
+      "path": "./packages/tool-bake"
     }
   ]
 }
