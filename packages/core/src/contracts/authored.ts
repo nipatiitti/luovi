@@ -82,6 +82,22 @@ const OffsetsTableSchema = v.pipe(
     stem: v.optional(v.strictObject({ profile: v.pipe(v.array(ProfilePointSchema), v.minLength(2)), src: text })),
     /** A transom plane square to the centreplane through these points on it, cutting the stations abaft it; m. */
     transom: v.optional(v.strictObject({ bottom: ProfilePointSchema, top: ProfilePointSchema, src: text })),
+    /**
+     * The loft's settings for a lines plan its defaults do not suit (another scale, a long overhang); each left out
+     * takes tool-bake's default, which loft.ts gives with its reason, and the provenance records what was used.
+     */
+    loft: v.optional(
+      v.strictObject({
+        /** Stations of the hull block, evenly from the stem head to the transom. */
+        stations: v.optional(v.pipe(v.number(), v.integer(), v.minValue(2))),
+        /** Points of every station's half outline, evenly by girth. */
+        pointsPerSection: v.optional(v.pipe(v.number(), v.integer(), v.minValue(2))),
+        /** Sections the stem profile adds ahead of the last printed row, the last at the stem head. */
+        stemSections: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+        /** m: cells of different columns closer than this name one point of a section: about the drawing's line width. */
+        mergeDistance: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
+      }),
+    ),
   }),
   v.forward(
     v.check(

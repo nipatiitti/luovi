@@ -13,20 +13,14 @@ type HullForm = ParsedAuthoredShip['hull']['form']
 type OffsetsTable = Extract<HullForm, { kind: 'offsets' }>
 type OffsetRow = OffsetsTable['rows'][number]
 
-export interface LoftOptions {
-  /** Stations of the hull block, evenly from the stem head to the transom. */
-  readonly stations?: number
-  /** Points of every station's half outline, evenly by girth. */
-  readonly pointsPerSection?: number
-  /** Sections the stem profile adds ahead of the last printed station, the last at the stem head. */
-  readonly stemSections?: number
-}
-
 export interface Loft {
   readonly stations: HullStation[]
   readonly method: string
   readonly parameters: Record<string, number>
 }
+
+// The loft's defaults, which every table of offsets takes unless its `loft` block sets another: a lines plan at another
+// scale, a long overhang. Beside each is what it was chosen for and what it was checked on.
 
 /**
  * 129 stations, 0.064 m apart on the H-boat: every second one is a station of the hull law's default 65 (sim-hull
@@ -41,7 +35,10 @@ const DEFAULT_STATIONS = 129
  * (class_hboat.mjs on the archive branch) used, so the lines run along the hull through the same girth fractions.
  */
 const DEFAULT_POINTS = 97
-/** The model's own count (hull.ts there): the stem is a short overhang, above the water at rest. */
+/**
+ * The model's own count (hull.ts there), for a short overhang above the water at rest such as the H-boat's; a long
+ * overhang that wets as she heels wants more.
+ */
 const DEFAULT_STEM_SECTIONS = 4
 
 /** Samples per span of a section's Catmull-Rom curve before it is resampled by girth: the model's (hull.ts there). */
@@ -51,9 +48,9 @@ const STEM_SECTION_SAMPLES = 40
 /**
  * m: cells of different columns closer than this name one point of the section (station 1/2 of the H-boat prints the
  * same point as a waterline and a buttock), and are merged so the curve through them has no knot of zero length. The
- * model's own (sections.ts there): about the drawing's line width at 1:5.
+ * model's own (sections.ts there): about a drawn line's width at 1:5, so a plan drawn at another scale sets its own.
  */
-const MERGE_DISTANCE = 0.003
+const DEFAULT_MERGE_DISTANCE = 0.003
 /** m: a cell this far beyond the sheer or the keel line is off the section, below this it lies on it. */
 const ON_LINE = 1e-9
 
@@ -71,7 +68,7 @@ interface SectionPoint {
  * its keel: neither is a point of the faired canoe body. Bracketed cells and the lower stacked keel value are left out
  * for the same reason.
  */
-const sectionPoints = (table: OffsetsTable, row: OffsetRow, scale: number): Point[] => {
+const sectionPoints = (table: OffsetsTable, row: OffsetRow, scale: number, mergeDistance: number): Point[] => {
   const keelZ = row.keel[0] * scale
   const deckY = row.deck * scale
   const sheerZ = row.sheer * scale
@@ -102,7 +99,7 @@ const sectionPoints = (table: OffsetsTable, row: OffsetRow, scale: number): Poin
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1]
     const b = points[i]
-    if (a === undefined || b === undefined || distance(a.at, b.at) >= MERGE_DISTANCE) continue
+    if (a === undefined || b === undefined || distance(a.at, b.at) >= mergeDistance) continue
     const kept: SectionPoint =
       b.role === 'sheer'
         ? b
@@ -172,14 +169,15 @@ const cutAt = (outline: readonly Point[], top: number): readonly Point[] => {
   return resampleByLength([...outline.slice(0, above), crossing], outline.length)
 }
 
-const loftOffsets = (table: OffsetsTable, options: LoftOptions): Loft => {
-  const stationCount = options.stations ?? DEFAULT_STATIONS
-  const pointCount = options.pointsPerSection ?? DEFAULT_POINTS
-  const stemCount = table.stem === undefined ? 0 : (options.stemSections ?? DEFAULT_STEM_SECTIONS)
+const loftOffsets = (table: OffsetsTable): Loft => {
+  const stationCount = table.loft?.stations ?? DEFAULT_STATIONS
+  const pointCount = table.loft?.pointsPerSection ?? DEFAULT_POINTS
+  const stemCount = table.stem === undefined ? 0 : (table.loft?.stemSections ?? DEFAULT_STEM_SECTIONS)
+  const mergeDistance = table.loft?.mergeDistance ?? DEFAULT_MERGE_DISTANCE
   const scale = UNIT[table.unit]
   const printed = table.rows
     .map((row) => {
-      const curve = sectionCurve(sectionPoints(table, row, scale))
+      const curve = sectionCurve(sectionPoints(table, row, scale, mergeDistance))
       const x = (row.station - table.stations.origin) * table.stations.spacing * scale
       return { x, curve, points: resampleByLength(curve, pointCount) }
     })
@@ -229,17 +227,18 @@ const loftOffsets = (table: OffsetsTable, options: LoftOptions): Loft => {
       stemSections: stemCount,
       samplesPerSpan: SAMPLES_PER_SPAN,
       stemSectionSamples: STEM_SECTION_SAMPLES,
-      mergeDistance: MERGE_DISTANCE,
+      mergeDistance,
     },
   }
 }
 
 /**
  * The hull block's stations from an authored hull form: explicit stations pass through once checked bow first; a
- * table of offsets is lofted. method and parameters are the provenance record's loft entry.
+ * table of offsets is lofted with its own loft settings where it gives them and the defaults where it does not. method
+ * and parameters are the provenance record's loft entry, the settings used among them.
  */
-export const loftHull = (form: HullForm, options: LoftOptions = {}): Loft => {
-  if (form.kind === 'offsets') return loftOffsets(form, options)
+export const loftHull = (form: HullForm): Loft => {
+  if (form.kind === 'offsets') return loftOffsets(form)
   form.stations.forEach((station, i) => {
     const before = form.stations[i - 1]
     if (before !== undefined && !(station.x < before.x)) {
