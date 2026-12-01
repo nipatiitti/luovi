@@ -1,8 +1,9 @@
 import type { AuthoredShip } from '@luovi/core'
 
 // The H-boat's load conditions, as the class model has them. Each also carries the base rig's mast, fixed to the hull
-// at both ends, as a rod (ADR 0016), and the boom, sails and pole load the hull through the rig, so the weighed boat's
-// items and mast come to the class model's 1450 kg less its 5.6 kg boom.
+// at both ends, as a rod less the share its bending tip swings with, a third of the mast's mass above the hounds, which
+// the rig carries at the masthead (flexTipMass, ADR 0016); the boom, sails and pole load the hull through the rig, so the
+// weighed boat's items and mast come to the class model's 1450 kg less its 5.6 kg boom.
 
 /**
  * What the class weighs (CR2022 3.7.2): hull, keel, rudder, tiller, mast with its standing rigging and halyards, boom,
