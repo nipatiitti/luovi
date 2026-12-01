@@ -8,12 +8,14 @@
 import { cos, PI, sin, sqrt } from '@luovi/core/math'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
 import { hboatRig } from './rigs/hboat.ts'
-import { type RigBench, run, setControl, startRig, type Triple } from './rigs/run.ts'
+import { AIR_DENSITY, type RigBench, run, setControl, startRig, type Triple } from './rigs/run.ts'
 
 const DEGREE = PI / 180
 const WIND = 8
 const CLOSE_HAULED = 32
 const SETTLE = 15
+/** m^2: main and jib of the fixture, the area the coefficients are taken on. */
+const SAIL_AREA = 24.7
 /** rad/s: a slow roll, inside what the steady lattice is good for. */
 const ROLL = 0.05
 
@@ -57,6 +59,11 @@ const shakeOnReach = (degrees: number, mainsheet: number, jibSheet: number): num
 const gates: readonly Gate[] = [
   { id: 'drive', unit: 'N', kind: 'band', min: 300, max: 700 },
   { id: 'side-force', unit: 'N', kind: 'band', min: 900, max: 1800 },
+  // Masuyama et al. 2009, J. Mar. Sci. Technol. 14, 137-160, tables 3 to 5: the sail dynamometer boat Fujin under
+  // main and 130% jib at 31 degrees apparent measured lift coefficients from 1.22 to 1.59 and drag coefficients from
+  // 0.25 to 0.38 over her trims, mast and rigging in the drag.
+  { id: 'lift-coefficient', unit: '1', kind: 'band', min: 1.2, max: 1.6 },
+  { id: 'drag-coefficient', unit: '1', kind: 'band', min: 0.25, max: 0.38 },
   // Attached flow on a still hull in a steady wind is steady.
   { id: 'unsteadiness', unit: '1', kind: 'band', min: 0, max: 0.02 },
   // Class wiki: the backstay bends the masthead aft, flattens the upper main and reduces heel.
@@ -86,6 +93,8 @@ const measure = (): Measurement => {
   const starboard = sheetedIn('jibSheetPort')
   const base = run(starboard, wind, SETTLE)
   const size = sqrt(base.force[0] * base.force[0] + base.force[1] * base.force[1])
+  const pressure = 0.5 * AIR_DENSITY * WIND * WIND * SAIL_AREA
+  const drag = (base.force[0] * wind[0] + base.force[1] * wind[1]) / WIND
   setControl(starboard, 'backstay', 10.3)
   const flattened = run(starboard, wind, SETTLE)
   setControl(starboard, 'backstay', 10.49)
@@ -117,6 +126,8 @@ const measure = (): Measurement => {
     values: {
       drive: base.force[0],
       'side-force': base.force[1],
+      'lift-coefficient': sqrt(size * size - drag * drag) / pressure,
+      'drag-coefficient': drag / pressure,
       unsteadiness: base.spread / size,
       'heel-moment-backstay-on': flattened.moment[0] / base.moment[0],
       'heel-moment-traveller-down': eased.moment[0] / base.moment[0],

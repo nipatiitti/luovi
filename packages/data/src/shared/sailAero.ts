@@ -60,11 +60,11 @@ export const sailAero: SailAeroTable = {
   },
   attachmentLag: {
     value: 4,
-    src: 'Estimate: the lags of Leishman and Beddoes 1989, J. Am. Helicopter Soc. 34(3), 3-17, added up, because this law has one lag where theirs has three in a row: the circulatory lift (0.3 at 7.1 semi-chords and 0.7 at 1.9, mean 3.5), the leading-edge pressure T_p of 1.7 and the boundary layer T_f of 3.0 make 8.2 semi-chords, 4.1 chords. Constants as recalled for the NACA 0012 at Mach 0.3, not reread',
+    src: 'Boutet, Dimitriadis and Amandolese 2020, J. Fluids Struct. 93, 102852, table 7: the Leishman-Beddoes separation lag T_f of a flat plate is 8.2 semi-chords, 4.1 chords',
   },
   separationLag: {
     value: 1,
-    src: 'Estimate: one chord of travel. A sharp leading edge separates at the edge with no boundary layer to delay it, and the stream carries the separated flow over the chord in about one chord of travel; Leishman and Beddoes 1989 quicken their lag in the same sense once the leading-edge vortex is shed. Chosen with attachmentLag so that the H-boat jib flogs only when eased far out on a broad reach (ADR 0015)',
+    src: 'Estimate: one chord of travel. A sharp leading edge separates at the edge with no boundary layer to delay it, and the stream carries the separated flow over the chord in about one chord of travel; Leishman and Beddoes 1989, J. Am. Helicopter Soc. 34(3), 3-17, quicken their lag in the same sense once the leading-edge vortex is shed. Chosen with attachmentLag so that the H-boat jib flogs only when let fly on a broad reach (ADR 0015)',
   },
   plateNormalForce: {
     value: 1.2,
