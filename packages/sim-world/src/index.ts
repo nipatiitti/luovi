@@ -50,8 +50,10 @@ export {
 } from '@luovi/sim-hull'
 export { waveDragTable } from '@luovi/sim-hull'
 
-// The rig model (ADR 0015). The world does not step a rig yet: that waits for the ship data contract (#56) and the hull
-// port. Until then the rig benchmarks build and step rigs through these.
+// The rig model (ADR 0015): a rig composed from a ship's rig block (or checked on its own, a tunnel's test article) is
+// built once, then stepped on the hull's motion in the wind. Its state is the stepper's own buffer, in the world frame;
+// the loads it hands the hull are in the body frame about the body origin; its shape is read in the body frame of a
+// hull pose; and the weight it carries is what a load condition's rigid body leaves out.
 export { parseRig, type RigDefinitionInput } from '@luovi/core'
 export {
   buildRig,
@@ -60,7 +62,10 @@ export {
   type RigLoads,
   type RigMotion,
   type RigOptions,
+  type RigPose,
   type RigStepper,
+  rigWeight,
+  type RigWeight,
   type WindSampler,
 } from '@luovi/sim-rig'
 

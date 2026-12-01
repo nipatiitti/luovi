@@ -85,7 +85,7 @@ One thing aboard with its mass, its centre and its inertia about that centre, ci
 _Avoid_: Weight item, mass entry, component
 
 **Load condition**:
-A named set of a ship's mass items, such as the weighed boat or the boat sailing with her crew. Its rigid body is those items and the base rig's spars fixed to the hull. A scenario names one.
+A named set of a ship's mass items, such as the weighed boat or the boat sailing with her crew. Its rigid body is those items and the base rig's spars fixed to the hull, less the share of a bending spar that swings with its tip, which the rig carries. A scenario names one.
 _Avoid_: Loading, trim (bare), displacement condition
 
 **Tuning**:

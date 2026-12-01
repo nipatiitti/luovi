@@ -26,7 +26,10 @@ export interface ShipRegions {
   readonly controlCurrent: Region
   /** State: the hull law's own, the rigid body first, as the hull model lays it out. */
   readonly hull: Region
-  /** State: the rig's own, particles and then each strip's lagged numbers, as the rig model lays it out. */
+  /**
+   * State: the rig's own, as the rig model lays it out: its particles' positions and then their velocities, world frame,
+   * then each strip's lagged numbers.
+   */
   readonly rig: Region
   /** Derived: what the tick computed and never feeds back, as the models lay it out. */
   readonly derived: {
@@ -36,9 +39,12 @@ export interface ShipRegions {
     readonly rigLoads: Region
     /** N, one per line of the composed rig, in its order. */
     readonly lineTensions: Region
-    /** m, body frame, xyz per rig node, in the composed rig's order. */
+    /** m, xyz per rig node in the composed rig's order, in the body frame of the hull's pose at the end of the tick. */
     readonly rigNodes: Region
-    /** m, body frame, four corners xyz per strip, sail by sail from foot to head. */
+    /**
+     * m, the same frame: per strip, sail by sail from foot to head, its four corners xyz, edge A at the lower rung, edge
+     * B there, edge A at the upper rung and edge B there.
+     */
     readonly strips: Region
   }
 }

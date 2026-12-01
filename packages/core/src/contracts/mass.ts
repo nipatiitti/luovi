@@ -6,7 +6,8 @@ import { type Vec3, Vec3Schema } from './scenario.ts'
 // A ship's mass as items and load conditions (ADR 0016). Mass is counted once: the rig block owns the mass of every
 // part it carries, and a mass item never repeats one. Of the rig, what moves (boom, cloth, a pole, a free block) loads
 // the hull through the rig's force; a spar fixed to the hull at both ends is part of the rigid body and joins every load
-// condition here. Body frame of the drawing: x forward, y port, z up, SI.
+// condition here, all but the share of a bending spar that swings with its tip, which the rig carries. Body frame of the
+// drawing: x forward, y port, z up, SI.
 
 const id = v.pipe(v.string(), v.nonEmpty())
 const finite = v.pipe(v.number(), v.finite())
@@ -85,14 +86,37 @@ export const sumMasses = (parts: readonly MassProperties[]): MassProperties => {
   return { mass, centre, inertia }
 }
 
-/** A uniform rod from heel to tip, as the rig spreads a spar's mass: about its middle, m L^2 / 12 across it. */
-export const rodMass = (mass: number, heel: Vec3, tip: Vec3): MassProperties => {
+/**
+ * kg of a bending spar's mass that swings with its tip: a third of what stands above the support, as for a cantilever's
+ * first mode. sim-rig hangs it on the tip, which bends on the beam's spring, and carries its weight and momentum there;
+ * a spar that does not bend keeps none.
+ */
+export const flexTipMass = (spar: Spar): number =>
+  spar.flex === undefined ? 0 : ((1 - spar.flex.support) * spar.mass) / 3
+
+/** A spar no force on the rig can move, with its ends where the rig holds them at rest. */
+export interface FixedSpar {
+  readonly id: string
+  readonly mass: number
+  /** kg of `mass` the rig carries on the spar's bending tip (flexTipMass), at `tip`. */
+  readonly tipMass: number
+  readonly heel: Vec3
+  readonly tip: Vec3
+}
+
+/**
+ * What the rigid body carries of a spar fixed to the hull: a uniform rod from heel to tip, about its middle m L^2 / 12
+ * across it, less the point mass the rig carries at the tip, so the two together hold the spar's mass, centre and
+ * inertia exactly once.
+ */
+export const rodMass = (spar: FixedSpar): MassProperties => {
+  const { heel, tip, mass } = spar
   const dx = tip[0] - heel[0]
   const dy = tip[1] - heel[1]
   const dz = tip[2] - heel[2]
   const squared = dx * dx + dy * dy + dz * dz
   const k = mass / 12
-  return {
+  const rod: MassProperties = {
     mass,
     centre: [(heel[0] + tip[0]) / 2, (heel[1] + tip[1]) / 2, (heel[2] + tip[2]) / 2],
     inertia: {
@@ -104,14 +128,10 @@ export const rodMass = (mass: number, heel: Vec3, tip: Vec3): MassProperties => 
       yz: -k * dy * dz,
     },
   }
-}
-
-/** A spar no force on the rig can move, with its ends where the rig holds them at rest. */
-export interface FixedSpar {
-  readonly id: string
-  readonly mass: number
-  readonly heel: Vec3
-  readonly tip: Vec3
+  if (!(spar.tipMass > 0)) return rod
+  // Summing a negative point mass by the parallel axis theorem takes it out of the rod exactly.
+  const none = { xx: 0, yy: 0, zz: 0, xy: 0, xz: 0, yz: 0 }
+  return sumMasses([rod, { mass: -spar.tipMass, centre: tip, inertia: none }])
 }
 
 const lerp = (a: Vec3, b: Vec3, at: number): Vec3 => [
@@ -121,10 +141,10 @@ const lerp = (a: Vec3, b: Vec3, at: number): Vec3 => [
 ]
 
 /**
- * The spars fixed to the hull at both ends, which sim-rig leaves out of the rig's own weight (ADR 0015). A node is fixed
- * when it is a hull node, a slide between fixed nodes at its control's rest, or a point of a fixed spar that does not
- * bend: every point of a bending spar rides its tip, and a free node moves. Throws ContractError for a node that names
- * itself through others.
+ * The spars fixed to the hull at both ends, which sim-rig leaves out of the rig's own weight but for a bending spar's
+ * tip (ADR 0015, ADR 0016). A node is fixed when it is a hull node, a slide between fixed nodes at its control's rest,
+ * or a point of a fixed spar that does not bend: every point of a bending spar rides its tip, and a free node moves.
+ * Throws ContractError for a node that names itself through others.
  */
 export const fixedSpars = (rig: RigDefinition): readonly FixedSpar[] => {
   const nodes = new Map(rig.nodes.map((node) => [node.id, node]))
@@ -167,6 +187,8 @@ export const fixedSpars = (rig: RigDefinition): readonly FixedSpar[] => {
 
   return rig.spars.flatMap((spar) => {
     const held = ends(spar)
-    return held === null ? [] : [{ id: spar.id, mass: spar.mass, heel: held[0], tip: held[1] }]
+    return held === null
+      ? []
+      : [{ id: spar.id, mass: spar.mass, tipMass: flexTipMass(spar), heel: held[0], tip: held[1] }]
   })
 }

@@ -279,8 +279,8 @@ export const parseShip = (input: unknown): ShipDefinition => {
 }
 
 /**
- * The rigid body of a load condition: its mass items and the base rig's spars fixed to the hull, summed about their
- * common centre of gravity. Throws ContractError for a load condition the ship does not have.
+ * The rigid body of a load condition: its mass items and the base rig's spars fixed to the hull, less what a bending
+ * spar's tip keeps in the rig, summed about their common centre of gravity. Throws ContractError for a load condition the ship does not have.
  */
 export const resolveLoad = (
   definition: Pick<ShipDefinition, 'id' | 'loadConditions' | 'massItems' | 'rig'>,
@@ -307,6 +307,6 @@ export const resolveLoad = (
   })
   const spars = fixedSpars(composeRig(definition.rig, []))
     .filter((spar) => spar.mass > 0)
-    .map((spar) => rodMass(spar.mass, spar.heel, spar.tip))
+    .map(rodMass)
   return sumMasses([...carried, ...spars])
 }

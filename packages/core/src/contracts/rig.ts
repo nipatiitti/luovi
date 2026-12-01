@@ -37,7 +37,8 @@ const RigNodeSchema = v.variant('kind', [
 
 /**
  * A mast, boom, yard, gaff or pole between two nodes, rigid along its length. A spar whose ends are both fixed to the
- * hull is part of it, and its mass joins every load condition's (ADR 0016); a free end swings. `pivot` holds a point of
+ * hull is part of it, and its mass joins every load condition's (ADR 0016) but for the share that swings with a bending
+ * tip, which the rig carries; a free end swings. `pivot` holds a point of
  * the spar on another node (a yard on its truss). `flex` lets the tip bend away under load as a beam held at the heel and
  * at `support` (the hounds), which is what a backstay pulls on.
  */

@@ -1,4 +1,4 @@
-import type { RigDefinition, Sail, SailEdge } from '@luovi/core'
+import { flexTipMass, type RigDefinition, type Sail, type SailEdge, type Vec3 } from '@luovi/core'
 import { PI, sqrt } from '@luovi/core/math'
 
 // The rig as the solver sees it (ADR 0015): points, nodes that are weighted sums of points, and flat lists of the
@@ -127,6 +127,8 @@ export interface Rig {
   readonly stateLength: number
   /** The definition's node ids, for reading a node's place or loading it in a benchmark. */
   readonly nodeIndex: ReadonlyMap<string, number>
+  /** The definition's node ids in its own order: the order the derived buffer's rig nodes are in. */
+  readonly nodeIds: readonly string[]
 }
 
 /**
@@ -356,7 +358,7 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
       rodB.push(tip)
       rodLength.push(length)
       // A third of a uniform rod at each end gives its inertia about either end; its weight sits at its middle. A spar
-      // fixed to the hull at both ends is part of the hull's own mass and carries none here.
+      // fixed to the hull at both ends is part of the hull's own mass and carries none here but its bending tip's.
       addInertia(heel, spar.mass / 3)
       addInertia(tip, spar.mass / 3)
       if (spar.mass > 0) {
@@ -374,8 +376,11 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
       pinB.push(tip)
       // The tip of a beam held at heel and support gives b^2 (a + b) / (3 E I) per unit of load.
       pinCompliance.push((overhang * overhang * length) / (3 * spar.flex.stiffness.value))
-      // The share of the spar above its support that swings with the tip, as for a cantilever's first mode.
-      addInertia(top, ((1 - spar.flex.support) * spar.mass) / 3)
+      // The share of the spar that swings with the tip. A spar that moves is weighed at its middle above, so its tip
+      // adds inertia only; on a spar fixed to the hull the rig carries this share, weight and momentum, and the hull's
+      // rigid body leaves it out (core's rodMass), so no kilogram is in both.
+      if (movable) addInertia(top, flexTipMass(spar))
+      else addMass(top, flexTipMass(spar))
     }
     if (spar.pivot !== undefined) {
       pinA.push(sparPoint(spar.id, spar.pivot.at, user))
@@ -604,5 +609,38 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     mirrorHeight,
     stateLength: 6 * particleCount + 3 * stripCount,
     nodeIndex,
+    nodeIds: definition.nodes.map((node) => node.id),
   }
+}
+
+/** A mass and its centre of gravity: kg, and m in the body frame. */
+export interface RigWeight {
+  readonly mass: number
+  readonly centre: Vec3
+}
+
+/**
+ * The weight the rig carries, with every particle where the definition puts it and every control at rest: the boom,
+ * the cloth and its edges, the free corners and blocks, a pole, a bending mast's tip. This is what the rig's force
+ * loads the hull with in still air, and what a load condition's rigid body leaves out (ADR 0016). The cloth's weight is
+ * spread over the rig's strips, which places it to within a strip's height and does not change its total for a sail
+ * cut at those strips' fractions.
+ */
+export const rigWeight = (rig: Rig): RigWeight => {
+  const centre: [number, number, number] = [0, 0, 0]
+  let mass = 0
+  rig.weightNode.forEach((node, i) => {
+    const kg = rig.weightMass[i] ?? 0
+    mass += kg
+    for (let term = rig.termOffset[node] ?? 0; term < (rig.termOffset[node + 1] ?? 0); term += 1) {
+      const point = rig.termPoint[term] ?? 0
+      const from = point < rig.hullCount ? rig.hullBody : rig.particleBody
+      const o = 3 * (point < rig.hullCount ? point : point - rig.hullCount)
+      const w = kg * (rig.termWeightAtRest[term] ?? 0)
+      centre[0] += w * (from[o] ?? 0)
+      centre[1] += w * (from[o + 1] ?? 0)
+      centre[2] += w * (from[o + 2] ?? 0)
+    }
+  })
+  return mass > 0 ? { mass, centre: [centre[0] / mass, centre[1] / mass, centre[2] / mass] } : { mass, centre }
 }

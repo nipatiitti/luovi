@@ -1,6 +1,6 @@
 import { type HullBlock, type RigDefinition, SettingsSchema, type Vec3 } from '@luovi/core'
 import { abs, cos, max, min, sin } from '@luovi/core/math'
-import { buildRig } from '@luovi/sim-world'
+import { buildRig, rigWeight as carriedWeight } from '@luovi/sim-world'
 import { hydrostatics } from './hydrostatics.ts'
 
 // The design flotation (ADR 0016): where a ship's design load floats upright at rest, the waterline her wave drag table
@@ -29,34 +29,14 @@ export const combine = (weights: readonly Weight[]): Weight => {
 }
 
 /**
- * The weight a composed rig carries, as sim-rig lumps it on its nodes (boom, cloth, edges, free corners), at its rest
- * pose. The cloth's weight is spread over the scenario's default count of strips, which places it to within a strip's
- * height and does not change its total for a sail cut at those strips' fractions. The air density only sets the mass
- * that resists acceleration, not the weight.
+ * The weight a composed rig carries at its rest pose, as sim-rig lumps it on its nodes. The cloth's weight is spread over
+ * the scenario's default count of strips, which places it to within a strip's height and does not change its total
+ * for a sail cut at those strips' fractions. The air density only sets the mass that resists acceleration, not the weight.
  */
-export const rigWeight = (rig: RigDefinition, deckHeight: number, gravity: number, airDensity: number): Weight => {
-  const built = buildRig(rig, {
-    rows: SettingsSchema.entries.sailStrips.default,
-    airDensity,
-    gravity,
-    mirrorHeight: deckHeight,
-  })
-  const pointAt = (point: number, k: number): number =>
-    point < built.hullCount
-      ? (built.hullBody[3 * point + k] ?? 0)
-      : (built.particleBody[3 * (point - built.hullCount) + k] ?? 0)
-  const nodeAt = (node: number): Vec3 => {
-    const at: [number, number, number] = [0, 0, 0]
-    for (let term = built.termOffset[node] ?? 0; term < (built.termOffset[node + 1] ?? 0); term += 1) {
-      const point = built.termPoint[term] ?? 0
-      const weight = built.termWeightAtRest[term] ?? 0
-      for (let k = 0; k < 3; k += 1) at[k] = (at[k] ?? 0) + weight * pointAt(point, k)
-    }
-    return at
-  }
-  const parts = Array.from(built.weightMass, (mass, i) => ({ mass, centre: nodeAt(built.weightNode[i] ?? 0) }))
-  return parts.length === 0 ? { mass: 0, centre: [0, 0, 0] } : combine(parts)
-}
+export const rigWeight = (rig: RigDefinition, deckHeight: number, gravity: number, airDensity: number): Weight =>
+  carriedWeight(
+    buildRig(rig, { rows: SettingsSchema.entries.sailStrips.default, airDensity, gravity, mirrorHeight: deckHeight }),
+  )
 
 /** m: the sinkage step of the Jacobian's differences, far below any change in the waterplane over it. */
 const SINKAGE_STEP = 1e-6

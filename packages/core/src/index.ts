@@ -58,7 +58,13 @@ export {
   type Spar,
   type Tuning,
 } from './contracts/rig.ts'
-export { type InertiaTensor, type LoadCondition, type MassItem, type MassProperties } from './contracts/mass.ts'
+export {
+  flexTipMass,
+  type InertiaTensor,
+  type LoadCondition,
+  type MassItem,
+  type MassProperties,
+} from './contracts/mass.ts'
 export {
   type Blade,
   type HullBlock,
