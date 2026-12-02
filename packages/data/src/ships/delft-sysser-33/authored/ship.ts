@@ -1,4 +1,5 @@
 import type { AuthoredShip } from '@luovi/core'
+import { handHelmRate } from '../../../shared/helm.ts'
 
 // Delft Systematic Yacht Hull Series Sysser 33 at full scale (x5.001), as the unified physics session built it from
 // the series' main particulars (h1b-holdout) to hold the hull law out against the tank's side force (DSYHS). Its lines
@@ -3146,10 +3147,7 @@ export const ship: AuthoredShip = {
       max: 0.6109,
       rest: 0,
       src: 'Estimate: the series gives no helm; 35 degrees either way, about where a yacht rudder stalls, and at rest amidships',
-      rate: {
-        value: 2.0944,
-        src: 'Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model',
-      },
+      rate: handHelmRate,
     },
   ],
   // The build's own stations hold the printed waterline beam to 0.04 mm; the loft's resampling by girth rounds the
