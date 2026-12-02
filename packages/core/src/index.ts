@@ -83,6 +83,7 @@ export {
   type Source,
   type WaveDragTable,
 } from './contracts/ship.ts'
+export { bladeThicknessForm, hingeShare } from './blade.ts'
 export {
   type AuthoredShip,
   AuthoredShipSchema,
