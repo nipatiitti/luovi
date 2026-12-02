@@ -46,9 +46,14 @@ const GATED_FROM = 0.25
  * the archive's points. Halving the baked loft's 129 stations, every second one either way, moves the method's figures
  * by up to 1.5% from Froude 0.25 up (logged as stationChange), so two lofts of one table of offsets agree no closer
  * than about that, and the port reproduces the archive's Python on its own 83 sections to 0.4%; the worst point is
- * 1.3% off. 2.5% holds both with a margin and no more: the first fixture's coarser loft needed 6%.
+ * 1.3% off. 2.5% held both with a margin and no more: the first fixture's coarser loft needed 6%. Since the design
+ * flotation became the hull law's own rest (ADR 0014, amendment of 2026-12-02) the table is cut 0.94 mm higher than an
+ * exact integration of her lines floats her, on a waterline 6 mm shorter, and every point moved up 0.5 to 1.5%, so
+ * Froude 0.25 reads 2.6% over the archive. There the whole wave drag is about 16 N on her sailing load, and the
+ * difference from the archive is 0.4 N, which no sailor can notice: by the owner's rule for a miss of minimal effect (ADR 0014, amendment of
+ * 2026-12-01) the band is widened to 3%.
  */
-const ARCHIVE_TOLERANCE = 0.025
+const ARCHIVE_TOLERANCE = 0.03
 
 /**
  * The research note's slice wave drag on the H-boat at 5 knots, N (ticket #50, the H-boat numbers: 9, 26, 88, 378, 718
