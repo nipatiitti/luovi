@@ -26,6 +26,7 @@ import {
   KNOT,
   knots,
   MEDIUM,
+  onlyShip,
   resumed,
   type Sailing,
   setControl,
@@ -327,6 +328,7 @@ const measure = (harness: Harness): Measurement => {
     details.push(detail(`owner ${r.label}`, r.trimName, crewKg * r.crewReach, r.wind, w))
   }
   const rail = railUnder(harness)
+  const { report } = onlyShip(harness)
   const at = (label: string): Window => {
     const w = owner.get(label)
     if (w === undefined) throw new Error(`no run ${label}`)
@@ -358,6 +360,10 @@ const measure = (harness: Harness): Measurement => {
   const rise = min(helmOf('8ms-full') - light, helmOf('10ms-full') - helmOf('8ms-full'))
   const logs: Record<string, number | string> = {
     railUnderDeg: degrees(rail),
+    // What the rating carries that she does not, beside her own sailing load and the weight her rig carries.
+    'rating.displacementKg': hboatReference.ratingConditions.sailingDisplacement.value,
+    displacementKg: round(report.mass.mass + report.rig.mass),
+    'rating.sea': hboatReference.ratingConditions.sea,
     referenceHull:
       'ADR 0015 coupled run on the archive reference hull, uniform wind (about 1.1 times the wind at 10 m that a log profile of z0 0.005 m gives at 5 m), 45 degrees true, 210 kg on the rail, sheets fixed: 4 m/s 4.5 kn 4 deg; 6 m/s 5.8 kn 21 deg; 8 m/s 5.5 kn 26 deg; 9 m/s helm 7.2 deg; 10 m/s 5.5 kn 33 deg; 12 m/s not holdable',
   }
@@ -420,7 +426,8 @@ const gates: readonly Gate[] = [
   // polar to windward), with heading, trim and crew searched as the rating optimises its own (searchBeat), so best is
   // compared with best. 5% under it is the polar benchmark definition's tolerance (#19: wider than ORC's own drift of
   // 3.7% across VPP versions), kept because with the search she is inside it at both winds; over it the band is wider, 15%, because the rating carries added resistance in waves of a
-  // size not found (ratingConditions.sea) and 92 kg more displacement, and flat water is faster.
+  // size not found and more displacement (logged as rating.sea, rating.displacementKg and her displacementKg), and flat
+  // water and a lighter boat are faster.
   { id: 'vmg-8kn', unit: '1', kind: 'band', min: 0.95, max: 1.15 },
   { id: 'vmg-16kn', unit: '1', kind: 'band', min: 0.95, max: 1.15 },
 ]

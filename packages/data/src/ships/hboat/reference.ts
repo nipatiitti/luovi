@@ -1,10 +1,10 @@
-import type { CitedValue, Vec3 } from '@luovi/core'
+import type { CitedValue } from '@luovi/core'
 
 // What the H-boat's class model computes for her afloat, for benchmarks to gate the lofted hull against: its upright
 // hydrostatics at each load condition and the weighed boat's righting arms. The class model floats its own loft of the
 // A.1.2 offsets with the A.1.3 keel, the A.3.3 rudder, the skeg and the cabin trunk, at free trim. Body frame of the
 // drawing: x forward from station 5, y to port, z up from the construction waterline. Angles are in degrees, as the
-// class model prints them; a benchmark converts. Beside them, what her sailing is gated against: her rating's polars
+// class model prints them; a benchmark converts. Beside them, what her sailing is gated against: her rating's polar
 // and a measured tack scaled to her, in the knots, degrees and seconds their sources print.
 
 /** One load floating at rest. */
@@ -16,8 +16,6 @@ export interface FloatingCondition {
   readonly mass: number
   /** kg/m^3. */
   readonly waterDensity: number
-  /** m. */
-  readonly centreOfGravity: Vec3
   /** m, body z of the waterline at x = 0. */
   readonly waterlineAtOrigin: number
   /** Degrees, positive bow down. */
@@ -25,17 +23,7 @@ export interface FloatingCondition {
   /** m^3, appendages included. */
   readonly displacementVolume: number
   /** m. */
-  readonly centreOfBuoyancy: Vec3
-  /** m^2, appendages included. */
-  readonly wettedArea: number
-  /** m^2. */
-  readonly waterplaneArea: number
-  /** m, body x of the centre of flotation. */
-  readonly centreOfFlotation: number
-  /** m. */
   readonly waterlineLength: number
-  /** m. */
-  readonly waterlineBeam: number
   /** m, below the waterline, keel included. */
   readonly draft: number
   /** m, the transverse metacentric height. */
@@ -55,9 +43,6 @@ export interface RatingPolar {
   readonly beatAngle: readonly number[]
   /** kn at fixed true wind angles (degrees). */
   readonly speeds: readonly { readonly angle: number; readonly knots: readonly number[] }[]
-  /** kn, the best speed made good downwind, and the true wind angle it is made at (degrees). */
-  readonly runVmg: readonly number[]
-  readonly gybeAngle: readonly number[]
 }
 
 /** What the rating's predictions assume about the boat and the wind. */
@@ -96,10 +81,7 @@ export interface HBoatReference {
   readonly weighed: FloatingCondition
   readonly certificate: FloatingCondition
   readonly sailing: FloatingCondition
-  readonly sailingBaltic: FloatingCondition
-  /** The standard H-boat's ORC 2026 club certificate polar, with spinnaker. */
-  readonly ratingPolar: RatingPolar
-  /** The same boat's ORC 2026 certificate without spinnaker: main and jib, and the jib sheeted downwind. */
+  /** The standard H-boat's ORC 2026 certificate without spinnaker: main and jib, and the jib sheeted downwind. */
   readonly ratingPolarNonSpinnaker: RatingPolar
   readonly ratingConditions: RatingConditions
   readonly measuredTack: MeasuredTack
@@ -111,8 +93,6 @@ export interface HBoatReference {
     readonly waterDensity: number
     /** m, by heel in degrees. */
     readonly curve: readonly { readonly heelDegrees: number; readonly arm: number }[]
-    /** Degrees. */
-    readonly limitOfPositiveStability: CitedValue
   }
 }
 
@@ -127,16 +107,10 @@ export const hboatReference: HBoatReference = {
     src: `The weighed boat at the class minimum (CR2022 3.7), floating free in sea water: ${model}`,
     mass: 1450,
     waterDensity: 1025,
-    centreOfGravity: [-0.1568, 0, -0.1901],
     waterlineAtOrigin: -0.0483,
     trimDegrees: -0.6618,
     displacementVolume: 1.4146,
-    centreOfBuoyancy: [-0.1573, -0.0001, -0.2355],
-    wettedArea: 12.0585,
-    waterplaneArea: 6.9686,
-    centreOfFlotation: -0.2871,
     waterlineLength: 6.0527,
-    waterlineBeam: 1.7411,
     draft: 1.262,
     metacentricHeight: 0.7862,
   },
@@ -145,16 +119,10 @@ export const hboatReference: HBoatReference = {
     src: `The ORC2020 certificate displacement with the weighed boat's centre of gravity, floating free in sea water (decision D7): ${model}`,
     mass: 1456,
     waterDensity: 1025,
-    centreOfGravity: [-0.1568, 0, -0.1901],
     waterlineAtOrigin: -0.0474,
     trimDegrees: -0.6584,
     displacementVolume: 1.4205,
-    centreOfBuoyancy: [-0.1573, -0.0001, -0.2347],
-    wettedArea: 12.0776,
-    waterplaneArea: 6.984,
-    centreOfFlotation: -0.2874,
     waterlineLength: 6.0581,
-    waterlineBeam: 1.7432,
     draft: 1.2628,
     metacentricHeight: 0.7875,
   },
@@ -163,49 +131,12 @@ export const hboatReference: HBoatReference = {
     src: `The weighed boat with mainsail, jib, the stowed spinnaker pole, the CR2022 4.2 gear and three crew of 100 kg on the centreplane at the height of the hiking positions, floating free in sea water; this ship's sailing load carries the sails and the pole in its rig, the pole only with the spinnaker set: ${model}`,
     mass: 1776.7012,
     waterDensity: 1025,
-    centreOfGravity: [-0.3157, 0, -0.0024],
     waterlineAtOrigin: -0.0107,
     trimDegrees: -1.4913,
     displacementVolume: 1.7334,
-    centreOfBuoyancy: [-0.3207, -0.0001, -0.1938],
-    wettedArea: 13.1001,
-    waterplaneArea: 7.8471,
-    centreOfFlotation: -0.4612,
     waterlineLength: 6.3857,
-    waterlineBeam: 1.8369,
     draft: 1.3122,
     metacentricHeight: 0.6664,
-  },
-  sailingBaltic: {
-    loadCondition: 'sailing',
-    src: `As sailing, in the Gulf of Finland's brackish water: ${model}`,
-    mass: 1776.7012,
-    waterDensity: 1005,
-    centreOfGravity: [-0.3157, 0, -0.0024],
-    waterlineAtOrigin: -0.0062,
-    trimDegrees: -1.4736,
-    displacementVolume: 1.7679,
-    centreOfBuoyancy: [-0.3205, -0.0001, -0.19],
-    wettedArea: 13.195,
-    waterplaneArea: 7.9189,
-    centreOfFlotation: -0.462,
-    waterlineLength: 6.4127,
-    waterlineBeam: 1.8453,
-    draft: 1.3165,
-    metacentricHeight: 0.669,
-  },
-  ratingPolar: {
-    src: `ORC 2026 club certificate of SUI 174 "Memory", RefNo 03080004SKP, issued 2026-06-09, from the ORC public data feed (data.orc.org); NED 94, NOR 76, NOR 81 and NOR 94 carry the same inputs and the same speeds to the hundredth of a knot; ${polarResearch}`,
-    trueWind: [8, 16],
-    beatVmg: [3.37, 4.26],
-    beatAngle: [42.2, 38.2],
-    speeds: [
-      { angle: 60, knots: [5.25, 6.19] },
-      { angle: 90, knots: [5.61, 6.64] },
-      { angle: 120, knots: [5.49, 7.26] },
-    ],
-    runVmg: [3.85, 6.11],
-    gybeAngle: [152.1, 177.2],
   },
   ratingPolarNonSpinnaker: {
     src: `ORC 2026 non-spinnaker club certificate of NOR 76 "Lille My", RefNo 03440004NF7, issued 2026-04-28, from the ORC public data feed (data.orc.org): the same VPP and boat with main and jib, and the jib sheeted downwind from 60 degrees (ORC VPP Documentation 2026, section 5.2); ${polarResearch}`,
@@ -217,8 +148,6 @@ export const hboatReference: HBoatReference = {
       { angle: 90, knots: [5.33, 6.67] },
       { angle: 120, knots: [4.83, 6.59] },
     ],
-    runVmg: [3.38, 5.8],
-    gybeAngle: [158.6, 179.3],
   },
   ratingConditions: {
     windRoughness: {
@@ -287,9 +216,5 @@ export const hboatReference: HBoatReference = {
       { heelDegrees: 175, arm: -0.0353 },
       { heelDegrees: 180, arm: 0.0001 },
     ],
-    limitOfPositiveStability: {
-      value: 147.0066,
-      src: "The class model; 133.4419 without the cabin trunk, and the ORC2020 certificate's own formula gives 120.1",
-    },
   },
 }
