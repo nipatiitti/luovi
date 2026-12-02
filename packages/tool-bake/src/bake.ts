@@ -121,7 +121,7 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
   const stations = loft.stations.map(roundStation)
   const blades = authored.hull.blades.map(bladeFromPlanform)
   const shape = { stations, blades }
-  const massItems = bakeMassItems(authored)
+  const massItems = bakeMassItems(authored, shape)
   const deckHeight = authored.hull.deckHeight.value
 
   const checks = bakeChecks(authored.checks, shape)

@@ -1,5 +1,6 @@
 import type { AuthoredShip } from '@luovi/core'
 import { handHelmRate } from '../../../shared/helm.ts'
+import { towingTankWater } from '../../../shared/water.ts'
 
 // Delft Systematic Yacht Hull Series Sysser 6 at full scale (x6.25), as the unified physics session built it from
 // the series' main particulars (h1b-holdout) to hold the hull law out against the tank's side force (DSYHS). Its lines
@@ -3133,19 +3134,18 @@ export const ship: AuthoredShip = {
     // The tank's water, in which the model's mass floats it level on its design waterline.
     designLoad: {
       loadCondition: 'towed',
-      density: { value: 999.1, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
+      density: towingTankWater.density,
     },
   },
   massItems: [
     {
       id: 'model',
-      mass: 15592.5,
-      centre: [-5.0165, 0, 0],
-      inertia: {
-        kind: 'radii',
-        radii: [1.4582, 2.50938, 2.50938],
-      },
-      src: "Estimate: what the whole model (canoe body and blades, as tool-bake's hydrostatics count them) displaces floating level on its design waterline, z 0, in the tank's fresh water, as a tank model is ballasted to float there, with the radii of gyration of the build. It replaces 14873.6 kg, the canoe body's displacement alone, which floated the model 31 mm above that waterline. The centre is on the waterline over the centre of buoyancy floating so; the build's own centre, 0.22 m further aft, trimmed it 1.6 degrees by the stern",
+      kind: 'afloat',
+      waterline: 0,
+      density: towingTankWater.density,
+      height: 0,
+      radii: [1.4582, 2.50938, 2.50938],
+      src: "Estimate: the model ballasted to float level on its design waterline, z 0, in the tank's fresh water, its centre on that waterline over the centre of buoyancy, with the radii of gyration of the build. The canoe body's displacement alone, 14873.6 kg, floated it 31 mm above that waterline, and the build's own centre, 0.22 m further aft, trimmed it 1.6 degrees by the stern",
     },
   ],
   loadConditions: { towed: { items: ['model'] } },

@@ -22,6 +22,8 @@ export interface Hydrostatics {
   readonly canoeVolume: number
   /** kg, volume times the water's density. */
   readonly displacement: number
+  /** m, body x of the centre of buoyancy, canoe body and blades. */
+  readonly buoyancyX: number
   /** m, along body x between the ends of the waterline. */
   readonly waterlineLength: number
   /** m, the greatest breadth of the stations, wherever it is. */
@@ -221,6 +223,7 @@ export const hydrostatics = (
   const dx = (forward - aft) / SLICES
   const slices = Array.from({ length: SLICES }, (_, i) => sliceAt(forward - (i + 0.5) * dx))
   let volume = 0
+  let moment = 0
   let canoeVolume = 0
   let draft = 0
   let canoeDraft = 0
@@ -229,6 +232,7 @@ export const hydrostatics = (
   slices.forEach((slice) => {
     const wet = immerse(slice.whole, slice.level)
     volume += wet.area * dx
+    moment += wet.area * dx * slice.x
     const canoeWet = immerse(slice.canoe, slice.level)
     canoeVolume += canoeWet.area * dx
     if (wet.area > 0) draft = max(draft, (slice.level - wet.low) * cos(trim))
@@ -270,6 +274,7 @@ export const hydrostatics = (
     volume,
     canoeVolume,
     displacement: volume * density,
+    buoyancyX: volume > 0 ? moment / volume : 0,
     waterlineLength: ends.forward - ends.aft,
     beam: 2 * max(...hull.stations.flatMap((station) => station.outline.map((point) => point[0]))),
     lengthOverall: forward - aft,
