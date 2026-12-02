@@ -2092,7 +2092,6 @@ export const ship: AuthoredShip = {
       },
     },
   },
-  rig: { base: { nodes: [], spars: [], lines: [], sails: [], controls: [] }, sailSets: {} },
   massItems: [
     {
       id: 'boat',

@@ -3122,7 +3122,6 @@ export const ship: AuthoredShip = {
       density: { value: 999.1, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
     },
   },
-  rig: { base: { nodes: [], spars: [], lines: [], sails: [], controls: [] }, sailSets: {} },
   massItems: [
     {
       id: 'model',

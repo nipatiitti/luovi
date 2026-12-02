@@ -260,8 +260,14 @@ const PrintedChecksSchema = v.strictObject({
 export const AuthoredShipSchema = v.strictObject({
   sources: v.array(SourceSchema),
   hull: AuthoredHullSchema,
-  /** In the rig contract's own vocabulary: the authored rig is the baked one. */
-  rig: RigBlockSchema,
+  /**
+   * In the rig contract's own vocabulary: the authored rig is the baked one. A hull with no rig, a towed model, leaves it
+   * out and has an empty base and no sail sets.
+   */
+  rig: v.optional(RigBlockSchema, () => ({
+    base: { nodes: [], spars: [], lines: [], sails: [], controls: [] },
+    sailSets: {},
+  })),
   massItems: v.array(AuthoredMassItemSchema),
   loadConditions: v.record(id, LoadConditionSchema),
   /**

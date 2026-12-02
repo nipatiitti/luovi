@@ -86,7 +86,8 @@ const hand = cited(1, 'Estimate: a hand hauling a sheet')
 /** Cloth across a triangle of this straight width when it is cut for this depth: an arc's length, 1 + 8/3 kappa^2. */
 const cut = (width: number, depth: number): number => width * (1 + (8 / 3) * depth * depth)
 
-type RigPart = AuthoredShip['rig']['base']
+type RigBlock = NonNullable<AuthoredShip['rig']>
+type RigPart = RigBlock['base']
 
 /** Mast, boom, backstay and mainsail with its sheet, traveller, vang and outhaul: what the boat always carries. */
 const base: RigPart = {
@@ -486,4 +487,4 @@ const spinnaker: RigPart = {
   ],
 }
 
-export const rig: AuthoredShip['rig'] = { base, sailSets: { jib, spinnaker } }
+export const rig: RigBlock = { base, sailSets: { jib, spinnaker } }
