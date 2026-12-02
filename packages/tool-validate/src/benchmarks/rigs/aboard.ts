@@ -39,11 +39,11 @@ export const aboard = (ship: ShipDefinition, loadCondition: string, rig: RigDefi
     (sum, id) => sum + (ship.massItems.find((item) => item.id === id)?.mass ?? 0),
     0,
   )
-  const spars = rig.spars.reduce((sum, spar) => sum + spar.mass, 0)
-  const free = rig.nodes.reduce((sum, node) => sum + (node.kind === 'free' ? node.mass : 0), 0)
+  const spars = rig.spars.reduce((sum, spar) => sum + spar.mass.value, 0)
+  const free = rig.nodes.reduce((sum, node) => sum + (node.kind === 'free' ? node.mass.value : 0), 0)
   const sails = rig.sails.reduce((sum, sail) => {
     const edges = [sail.edgeA, sail.edgeB].reduce(
-      (total, edge) => total + (edge.attach === 'free' ? edge.linearMass * edge.length : 0),
+      (total, edge) => total + (edge.attach === 'free' ? edge.linearMass.value * edge.length : 0),
       0,
     )
     const cut = [...sail.girths].sort((p, q) => p.at - q.at)

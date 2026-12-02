@@ -80,7 +80,7 @@ const measure = (air: TunnelConstants): Measurement => {
   const rigid = resolveLoad(hboat, sailing.loadCondition).mass
   // The mast is the base rig's one spar fixed to the hull, so the rigid body's mass past the items is its share.
   const mastRigid = rigid - sailingAboard.items
-  const mastMass = composeRig(hboat.rig, []).spars.find((spar) => spar.flex !== undefined)?.mass ?? 0
+  const mastMass = composeRig(hboat.rig, []).spars.find((spar) => spar.flex !== undefined)?.mass.value ?? 0
   const lifting = 2 * air.gravity
   const pull = liftBareMast(air)
 

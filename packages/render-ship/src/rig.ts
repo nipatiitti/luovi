@@ -47,7 +47,7 @@ export const rigPlan = (
       .flatMap((node) => (node.kind === 'spar' && node.spar === spar.id ? [{ id: node.id, at: node.at }] : []))
       .sort((a, b) => a.at - b.at)
       .map((node) => at(node.id))
-    return { nodes: [at(spar.heel), ...along, at(spar.tip)], radius: spar.diameter / 2, material: MATERIAL.spar }
+    return { nodes: [at(spar.heel), ...along, at(spar.tip)], radius: spar.diameter.value / 2, material: MATERIAL.spar }
   })
   const lines: Round[] = rig.lines.map((line) => ({
     nodes: line.path.map(at),
