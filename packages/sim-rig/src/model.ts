@@ -320,7 +320,7 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     } else if (node.kind === 'free') {
       const [x, y, z] = node.position
       index = baseNode(addParticle(`the free node ${id}`, x, y, z, 0))
-      addMass(index, node.mass)
+      addMass(index, node.mass.value)
     } else if (node.kind === 'spar') {
       index = sparPoint(node.spar, node.at, `Node ${id}`)
     } else {
@@ -359,11 +359,11 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
       rodLength.push(length)
       // A third of a uniform rod at each end gives its inertia about either end; its weight sits at its middle. A spar
       // fixed to the hull at both ends is part of the hull's own mass and carries none here but its bending tip's.
-      addInertia(heel, spar.mass / 3)
-      addInertia(tip, spar.mass / 3)
-      if (spar.mass > 0) {
+      addInertia(heel, spar.mass.value / 3)
+      addInertia(tip, spar.mass.value / 3)
+      if (spar.mass.value > 0) {
         weightNode.push(sparPoint(spar.id, 0.5, user))
-        weightMass.push(spar.mass)
+        weightMass.push(spar.mass.value)
       }
     }
     if (spar.flex !== undefined) {
@@ -389,7 +389,7 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     }
     sparHeel.push(heel)
     sparTip.push(spar.flex === undefined ? tip : sparPoint(spar.id, 1, user))
-    sparDiameter.push(spar.diameter)
+    sparDiameter.push(spar.diameter.value)
   }
 
   const lineOffset: number[] = [0]
@@ -461,8 +461,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
       railB.push(high)
       railLength.push(piece)
       railCompliance.push(piece / edge.stiffness.value)
-      addMass(low, 0.5 * edge.linearMass * piece)
-      addMass(high, 0.5 * edge.linearMass * piece)
+      addMass(low, 0.5 * edge.linearMass.value * piece)
+      addMass(high, 0.5 * edge.linearMass.value * piece)
     }
     return rail
   }

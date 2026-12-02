@@ -11,6 +11,7 @@ import { composeRig, type RigDefinition, type RigNode, type Sail } from '@luovi/
 import { cos, PI, sin, sqrt } from '@luovi/core/math'
 import { ships } from '@luovi/data'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
+import { cutArea } from './rigs/area.ts'
 import { run, setControl, startRig, tunnelConstants, type TunnelConstants } from './rigs/run.ts'
 
 const DEGREE = PI / 180
@@ -29,8 +30,6 @@ const LEADS: Readonly<Record<string, [number, number, number]>> = {
   jibTrackAftStarboard: [-0.9, -0.95, 0.5],
   jibTrackForeStarboard: [-0.5, -0.95, 0.5],
 }
-/** m^2: the mainsail and the genoa's triangle, the area the coefficients are taken on. */
-const GENOA_SAIL_AREA = 27.5
 
 const hboat = ships.hboat
 
@@ -56,6 +55,11 @@ const recut = (sail: Sail): Sail =>
 
 const jibRig = composeRig(hboat.rig, ['jib'])
 const genoaRig: RigDefinition = { ...jibRig, nodes: jibRig.nodes.map(moved), sails: jibRig.sails.map(recut) }
+/**
+ * m^2: the mainsail and the genoa as cut, the area the coefficients are taken on, as Fujin's measured ones are taken on
+ * her sails' own area.
+ */
+const sailArea = cutArea(genoaRig, 'main') + cutArea(genoaRig, 'jib')
 
 interface Coefficients {
   readonly lift: number
@@ -70,13 +74,14 @@ const sail = (air: TunnelConstants, degrees: number, mainsheet: number, genoaShe
   setControl(bench, 'jibSheetPort', genoaSheet)
   const wind = [-WIND * cos(degrees * DEGREE), WIND * sin(degrees * DEGREE), 0] as const
   const load = run(bench, wind, SETTLE)
-  const pressure = 0.5 * air.airDensity * WIND * WIND * GENOA_SAIL_AREA
+  const pressure = 0.5 * air.airDensity * WIND * WIND * sailArea
   const drag = (load.force[0] * wind[0] + load.force[1] * wind[1]) / WIND
   const size2 = load.force[0] * load.force[0] + load.force[1] * load.force[1]
   return { lift: sqrt(size2 - drag * drag) / pressure, drag: drag / pressure, drive: load.force[0] / pressure }
 }
 
 const gates: readonly Gate[] = [
+  // Every coefficient here is on the main and the genoa as cut, as Fujin's are on her sails' own area.
   { id: 'lift-coefficient', unit: '1', kind: 'band', min: 1.22, max: 1.59 },
   { id: 'drag-coefficient', unit: '1', kind: 'band', min: 0.25, max: 0.38 },
   // Fujin's first tabulated case has a thrust coefficient of 0.50.

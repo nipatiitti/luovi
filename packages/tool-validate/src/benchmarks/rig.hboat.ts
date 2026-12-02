@@ -18,13 +18,12 @@ import {
   tunnelConstants,
   type TunnelConstants,
 } from './rigs/run.ts'
+import { cutArea } from './rigs/area.ts'
 
 const DEGREE = PI / 180
 const WIND = 8
 const CLOSE_HAULED = 32
 const SETTLE = 15
-/** m^2: main and jib, the area the coefficients are taken on. */
-const SAIL_AREA = 24.7
 /** rad/s: a slow roll, inside what the steady lattice is good for. */
 const ROLL = 0.05
 
@@ -37,6 +36,8 @@ const from = (speed: number, degrees: number): Triple => [
 
 const hboat = ships.hboat
 const rig = composeRig(hboat.rig, ['jib'])
+/** m^2: main and jib as cut, the area the coefficients are taken on. */
+const sailArea = cutArea(rig, 'main') + cutArea(rig, 'jib')
 
 /** The rig at rest with 8 strips a sail over her deck, the plane the air does not cross. */
 const rigged = (air: TunnelConstants): RigBench => startRig(rig, air, 8, hboat.hull.deckHeight)
@@ -105,7 +106,8 @@ const gates: readonly Gate[] = [
   { id: 'side-force', unit: 'N', kind: 'band', min: 900, max: 1800 },
   // Masuyama et al. 2009, J. Mar. Sci. Technol. 14, 137-160, tables 3 to 5: the sail dynamometer boat Fujin under
   // main and 130% jib at 31 degrees apparent measured lift coefficients from 1.22 to 1.59 and drag coefficients from
-  // 0.25 to 0.38 over her trims, mast and rigging in the drag.
+  // 0.25 to 0.38 over her trims, mast and rigging in the drag. They are formed on her sails' own area, so these are
+  // formed on the H-boat's main and jib as cut.
   { id: 'lift-coefficient', unit: '1', kind: 'band', min: 1.2, max: 1.6 },
   { id: 'drag-coefficient', unit: '1', kind: 'band', min: 0.25, max: 0.38 },
   // Viola, Bot and Riotte 2013, Int. J. Heat Fluid Flow 39, 90-101, section 4.3: the headsail sails in the mainsail's
@@ -149,7 +151,7 @@ const measure = (air: TunnelConstants): Measurement => {
   const starboard = sheetedIn(air, 'jibSheetPort')
   const base = run(starboard, wind, SETTLE)
   const size = sqrt(base.force[0] * base.force[0] + base.force[1] * base.force[1])
-  const pressure = 0.5 * air.airDensity * WIND * WIND * SAIL_AREA
+  const pressure = 0.5 * air.airDensity * WIND * WIND * sailArea
   const drag = (base.force[0] * wind[0] + base.force[1] * wind[1]) / WIND
   const jibLean = forwardLean(starboard, 'jib')
   const mainLean = forwardLean(starboard, 'main')

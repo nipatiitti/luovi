@@ -21,6 +21,10 @@ const PositiveCitedSchema = v.pipe(
   CitedValueSchema,
   v.check((cited) => cited.value > 0, 'Expected a value greater than 0'),
 )
+const NonNegativeCitedSchema = v.pipe(
+  CitedValueSchema,
+  v.check((cited) => cited.value >= 0, 'Expected a value of 0 or more'),
+)
 
 /**
  * A named attach point. `hull` is fixed in the body frame. `free` moves under the forces on it (a clew, a block, a spar
@@ -30,7 +34,8 @@ const PositiveCitedSchema = v.pipe(
  */
 const RigNodeSchema = v.variant('kind', [
   v.strictObject({ id, kind: v.literal('hull'), position: Vec3Schema }),
-  v.strictObject({ id, kind: v.literal('free'), position: Vec3Schema, mass: v.pipe(v.number(), v.minValue(0)) }),
+  /** `mass`: kg, what is lumped at the node, such as a clew's ring and patches. */
+  v.strictObject({ id, kind: v.literal('free'), position: Vec3Schema, mass: NonNegativeCitedSchema }),
   v.strictObject({ id, kind: v.literal('spar'), spar: id, at: fraction }),
   v.strictObject({ id, kind: v.literal('slide'), from: id, to: id, control: id }),
 ])
@@ -47,9 +52,9 @@ const SparSchema = v.strictObject({
   heel: id,
   tip: id,
   /** kg, spread evenly along the spar. */
-  mass: v.pipe(v.number(), v.finite(), v.minValue(0)),
+  mass: NonNegativeCitedSchema,
   /** m, the width the wind sees. */
-  diameter: positive,
+  diameter: PositiveCitedSchema,
   pivot: v.optional(v.strictObject({ node: id, at: fraction })),
   flex: v.optional(
     v.strictObject({
@@ -91,7 +96,7 @@ const SailEdgeSchema = v.variant('attach', [
     /** N, axial stiffness of the tape or wire. */
     stiffness: PositiveCitedSchema,
     /** kg/m. */
-    linearMass: v.pipe(v.number(), v.finite(), v.minValue(0)),
+    linearMass: NonNegativeCitedSchema,
   }),
 ])
 
@@ -135,6 +140,11 @@ export const controlFields = {
   max: finite,
   /** The value it starts at where the scenario names none; a tuning may move a rig control's. */
   rest: finite,
+  /**
+   * Where the range and the rest come from: one authored fact, so one source; an estimate says so, starting "Estimate:".
+   * A tuning's rest carries its own.
+   */
+  src: v.pipe(v.string(), v.nonEmpty()),
   /** The most the current value moves toward the target in a second, in the control's unit (ADR 0003). */
   rate: PositiveCitedSchema,
 }

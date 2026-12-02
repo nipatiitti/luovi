@@ -106,7 +106,8 @@ export const ShipInstanceSchema = v.strictObject({
   /** Defaults to the definition id. */
   instance: v.optional(id),
   loadCondition: id,
-  tuning: id,
+  /** One of the definition's tunings; absent is the rig as authored, as for a ship whose sources give none. */
+  tuning: v.optional(id),
   /** The sail sets bent on, merged onto the base rig in this order; empty is the base rig alone. */
   sailSets: v.array(id),
   /** The centre of gravity's east and north, m, and the heading, rad about world z from east, counter-clockwise. */
