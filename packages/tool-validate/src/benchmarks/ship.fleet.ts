@@ -7,8 +7,6 @@ import { abs, max, PI, sqrt } from '@luovi/core/math'
 import { balticWater, ships } from '@luovi/data'
 import { readShipBody, type WorldShip } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { type DesignLoad, designLoadOf } from './design-load.ts'
-import { defaultConstants } from './hull-rigs.ts'
 
 const DEGREE = PI / 180
 const fleet: readonly ShipDefinition[] = Object.values(ships)
@@ -20,11 +18,12 @@ const SETTLED = 5
 const DEPTH = 60
 
 /**
- * Flat water of the design load's density, still air, the ship alone at the origin heading east with the sail sets of
- * her design load. A tuning sets the lengths the rig's lines hang at, which at rest in still air move nothing the gates
- * read, so the first of hers is taken, and a ship with none names none.
+ * Flat water of the design load's density, still air, the ship alone at the origin heading east in the load condition
+ * and with the sail sets her hull block names for her design load. A tuning sets the lengths the rig's lines hang at,
+ * which at rest in still air move nothing the gates read, so the first of hers is taken, and a ship with none names none.
  */
-const atDesignLoad = (ship: ShipDefinition, design: DesignLoad) => {
+const atDesignLoad = (ship: ShipDefinition) => {
+  const design = ship.hull.designLoad
   const [tuning] = Object.keys(ship.tunings)
   return {
     version: 2,
@@ -33,7 +32,7 @@ const atDesignLoad = (ship: ShipDefinition, design: DesignLoad) => {
       wind: { vector10m: [0, 0] },
       depth: DEPTH,
       water: {
-        density: { value: design.density, src: `${ship.id}'s design density, as her bake recorded it` },
+        density: design.density,
         kinematicViscosity: balticWater.kinematicViscosity,
       },
     },
@@ -57,8 +56,8 @@ const waterlineAtOrigin = (harness: Harness, ship: WorldShip): number => {
 
 const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measurement): void => {
   const { id } = ship
-  const design = designLoadOf(ship, defaultConstants(harness))
-  harness.load(atDesignLoad(ship, design))
+  const design = ship.hull.designLoad
+  harness.load(atDesignLoad(ship))
   const loaded = harness.ships[0]
   if (loaded === undefined) throw new Error('the scenario loaded no ship')
   const { flotation } = ship.hull.waveDrag
@@ -102,7 +101,7 @@ const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measur
     [`${id}.mass.rigid`]: report.mass.mass,
     [`${id}.mass.rigCarried`]: report.rig.mass,
     [`${id}.checkCount`]: checks.length,
-    // Where the world starts her: the rest of her rigid body alone, before the rig's weight settles her.
+    // Where the world starts her: her rest with the rig's carried weight on her, before the rig settles.
     [`${id}.start.waterlineAtOrigin`]: report.waterline.z - flotation.z,
     [`${id}.start.trimDegrees`]: (report.waterline.trim - flotation.trim) / DEGREE,
   })
@@ -122,16 +121,17 @@ const measure = (harness: Harness): Measurement => {
 }
 
 const shipGates = (id: string): Gate[] => [
-  // Her flotation over the last 5 s against the one the bake solved for her wave drag table. The bake's hydrostatics and
-  // the hull law's buoyancy are two solves of one balance, the law's lever placing each section's buoyancy at its
-  // station rather than at its immersed centroid (ADR 0016, Limits): on the H-boat 0.7 mm and 0.03 degrees apart. So
-  // 1.5 mm and 0.05 degrees.
-  { id: `${id}.waterlineAtOrigin`, unit: 'm', kind: 'band', min: -0.0015, max: 0.0015 },
-  { id: `${id}.trim`, unit: 'deg', kind: 'band', min: -0.05, max: 0.05 },
+  // Her flotation over the last 5 s against the one the bake solved for her wave drag table. The bake solves it with
+  // the world's own rest solve on the same section geometry, her rig's carried weight on it, so a ship whose rig
+  // carries nothing rests there to rounding (1e-16 m). What is left is the rig settling from where the definition draws
+  // it: the boom and cloth drop onto their sheets and move the carried weight's centre, on the H-boat by 3 micrometres
+  // and 0.0004 degrees of her flotation. So a tenth of a millimetre and five thousandths of a degree.
+  { id: `${id}.waterlineAtOrigin`, unit: 'm', kind: 'band', min: -0.0001, max: 0.0001 },
+  { id: `${id}.trim`, unit: 'deg', kind: 'band', min: -0.005, max: 0.005 },
   // Each the largest change from her start over the 20 s, bounded by what nobody aboard would see: a centimetre of
-  // drift, five hundredths of a degree of heel or of trim and 5 mm of sinkage. A ship whose rig carries weight starts at
-  // the rest of her rigid body and settles by the rig's share (ADR 0016, Limits): the H-boat's 15 kg, 2.8 mm and 0.01
-  // degrees from her start, are most of what she moves.
+  // drift, five hundredths of a degree of heel or of trim and 5 mm of sinkage. She starts at rest with her rig's weight
+  // on her, so only the rig's settle from its drawn pose moves her: the H-boat swings 0.03 degrees in trim and 0.15 mm
+  // as her boom and cloth drop onto their sheets.
   { id: `${id}.drift`, unit: 'm', kind: 'band', min: 0, max: 0.01 },
   { id: `${id}.heel`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: `${id}.trimChange`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },

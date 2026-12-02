@@ -5,7 +5,6 @@ import { type ReferenceSea, referenceSeas } from '@luovi/data'
 import type { Measurement } from '../harness/types.ts'
 
 export type { ReferenceSea }
-export { referenceSeas as REFERENCE_SEAS } from '@luovi/data'
 
 /** The four measured Baltic cases (ADR 0005, 2026-11-15 amendment), shortest waves first, as data lists them. */
 export const REFERENCE_SEA_NAMES: readonly ReferenceSea[] = ['archipelago', 'sailingDay', 'gulf', 'storm']

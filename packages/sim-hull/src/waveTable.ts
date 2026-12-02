@@ -8,9 +8,6 @@ import { leftWaves, marchSettings, marchSlice, type SliceStack } from './sliceMa
 // amplitude a thin water slice is left with in its mode of wavenumber k0 sec^2 theta (k0 = g / U^2). Model A puts the
 // amplitude of the body-exact slice (sliceMarch.ts) in its place, with no constant. The bake calls this for every ship.
 
-/** The Froude numbers of the table: the points of the Delft series table the hull law's curve was first read against. */
-const FROUDE: readonly number[] = [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75]
-
 /**
  * Nodes on each section's immersed outline, from the waterline to the keel, denser near the waterline where the slice's
  * waves are made (the depth fraction of node j is (j / 21)^1.5): 21 panels, as slice.py had them. 33 panels change the
@@ -201,15 +198,15 @@ export interface CanoeWaveDrag {
 /**
  * The upright wave-making drag table of a canoe body: drag over the weight of the water it displaces below the
  * waterline of `flotation` (the surface at body z `z` + x tan(`trim`), trim positive bow down), at rising Froude numbers
- * on the waterline length there (the table's own thirteen unless a benchmark asks for others). The stations are bow
- * first, half outlines in the body frame; blades are not part of them. The bake cuts a ship's stations at her design
- * flotation and converts the table to ADR 0016's basis.
+ * on the waterline length there, the ones the caller asks for: the bake's grid, or a benchmark's points. The stations
+ * are bow first, half outlines in the body frame; blades are not part of them. The bake cuts a ship's stations at her
+ * design flotation and converts the table to ADR 0016's basis.
  */
 export const waveDragTable = (
   stations: readonly HullStation[],
   flotation: WaveDragTable['flotation'],
   gravity: number,
-  froudeNumbers: readonly number[] = FROUDE,
+  froudeNumbers: readonly number[],
 ): CanoeWaveDrag => {
   const slope = tan(flotation.trim)
   const sheared = stations.map((station) => {

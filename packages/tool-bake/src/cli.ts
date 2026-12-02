@@ -5,6 +5,11 @@
 // or a file would change, 2 on a usage error. Nothing is written unless every ship bakes. It runs after reindex.ts and
 // the compile, so the index it starts from names only ships that are baked. Ships bake side by side on worker threads
 // (worker.ts); what is written does not depend on the order they finish in.
+//
+// The compile before it is tsc -b --noCheck, emit without type checking: the bake's own code runs on the data package,
+// whose baked files it is about to rewrite, and a contract change leaves those files not type-checking against the
+// new contract until it has. They are data, and running them needs no types, so the bake runs from any committed
+// state of them, and --check names the stale ones in words. pnpm check type-checks everything, the bake's code too.
 
 import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
@@ -68,9 +73,13 @@ const main = async (args: readonly string[]): Promise<number> => {
   const changed: { url: URL; text: string }[] = []
   for (const file of files) if ((await current(file.url)) !== file.text) changed.push(file)
   if (check) {
-    for (const file of changed) console.error(`would change: ${fileURLToPath(file.url)}`)
-    if (changed.length === 0) console.log(`bake:check: ${String(ids.length)} ships and the index unchanged`)
-    return changed.length === 0 ? 0 : 1
+    if (changed.length === 0) {
+      console.log(`bake:check: ${String(ids.length)} ships and the index unchanged`)
+      return 0
+    }
+    for (const file of changed) console.error(`stale, the bake would change it: ${fileURLToPath(file.url)}`)
+    console.error(`bake:check: ${String(changed.length)} baked files are stale; run pnpm bake`)
+    return 1
   }
   for (const file of changed) {
     await writeFile(file.url, file.text)

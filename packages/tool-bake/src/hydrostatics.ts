@@ -30,10 +30,12 @@ export interface Hydrostatics {
   readonly lengthOverall: number
   /** m, the deepest point below the water surface, square to it. */
   readonly draft: number
+  /** m, the canoe body's deepest point below the water surface, square to it: its draft without the blades. */
+  readonly canoeDraft: number
+  /** m, the canoe body's greatest breadth at the water surface. */
+  readonly waterlineBeam: number
   /** m^2, canoe body and blades below the water surface, each counted once where they meet. */
   readonly wettedArea: number
-  /** m, body frame. */
-  readonly centreOfBuoyancy: [number, number, number]
 }
 
 /**
@@ -103,8 +105,6 @@ const withBlade = (half: readonly Point[], blade: BladeAt): Point[] => {
 interface Wet {
   /** m^2, both sides. */
   readonly area: number
-  /** m, the immersed area's centroid height. */
-  readonly centroidZ: number
   /** m, the deepest immersed point. */
   readonly low: number
 }
@@ -112,7 +112,7 @@ interface Wet {
 /** The part of the half section (the outline closed down the centreplane) below the surface z = level, both sides. */
 const immerse = (half: readonly Point[], level: number): Wet => {
   const top = half[half.length - 1]
-  if (top === undefined) return { area: 0, centroidZ: 0, low: Infinity }
+  if (top === undefined) return { area: 0, low: Infinity }
   const ring: Point[] = [...half, [0, top[1]]]
   const clipped: Point[] = []
   ring.forEach((a, i) => {
@@ -123,18 +123,28 @@ const immerse = (half: readonly Point[], level: number): Wet => {
     }
   })
   let doubled = 0
-  let moment = 0
   let low = Infinity
   clipped.forEach((a, i) => {
     const b = clipped[(i + 1) % clipped.length] ?? a
     const cross = a[0] * b[1] - b[0] * a[1]
     doubled += cross
-    moment += (a[1] + b[1]) * cross
     low = min(low, a[1])
   })
   // The ring runs keel to sheer outboard, then in to the centreplane and down it: counter-clockwise in (y, z), so the
   // shoelace sum is twice the half section's area, the whole section's.
-  return { area: doubled, centroidZ: doubled > 0 ? moment / (3 * doubled) : 0, low }
+  return { area: doubled, low }
+}
+
+/** The half outline's greatest half breadth where it meets the surface z = level, 0 where it does not. */
+const halfBreadthAt = (half: readonly Point[], level: number): number => {
+  let breadth = 0
+  for (let k = 1; k < half.length; k += 1) {
+    const a = half[k - 1]
+    const b = half[k]
+    if (a === undefined || b === undefined || level < min(a[1], b[1]) || level > max(a[1], b[1])) continue
+    breadth = max(breadth, b[1] === a[1] ? max(a[0], b[0]) : lerp(a[0], b[0], (level - a[1]) / (b[1] - a[1])))
+  }
+  return breadth
 }
 
 /** Length of the outline below the surface z = level. */
@@ -220,17 +230,18 @@ export const hydrostatics = (
   const slices = Array.from({ length: SLICES }, (_, i) => sliceAt(forward - (i + 0.5) * dx))
   let volume = 0
   let canoeVolume = 0
-  let momentX = 0
-  let momentZ = 0
   let draft = 0
+  let canoeDraft = 0
+  let halfBreadth = 0
   let bladeArea = 0
   slices.forEach((slice) => {
     const wet = immerse(slice.whole, slice.level)
     volume += wet.area * dx
-    momentX += wet.area * dx * slice.x
-    momentZ += wet.area * dx * wet.centroidZ
-    canoeVolume += immerse(slice.canoe, slice.level).area * dx
+    const canoeWet = immerse(slice.canoe, slice.level)
+    canoeVolume += canoeWet.area * dx
     if (wet.area > 0) draft = max(draft, (slice.level - wet.low) * cos(trim))
+    if (canoeWet.area > 0) canoeDraft = max(canoeDraft, (slice.level - canoeWet.low) * cos(trim))
+    halfBreadth = max(halfBreadth, halfBreadthAt(slice.canoe, slice.level))
     const blade = slice.blade
     if (blade !== null && blade.tipZ < slice.level) {
       // Two faces from the tip up to where the slab meets the canoe body or the surface, and the edge across the tip.
@@ -271,8 +282,9 @@ export const hydrostatics = (
     beam: 2 * max(...hull.stations.flatMap((station) => station.outline.map((point) => point[0]))),
     lengthOverall: forward - aft,
     draft,
+    canoeDraft,
+    waterlineBeam: 2 * halfBreadth,
     wettedArea: 2 * (canoeArea + endGirths) + bladeArea,
-    centreOfBuoyancy: [volume > 0 ? momentX / volume : 0, 0, volume > 0 ? momentZ / volume : 0],
   }
 }
 

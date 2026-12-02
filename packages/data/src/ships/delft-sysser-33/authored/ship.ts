@@ -13,6 +13,13 @@ export const ship: AuthoredShip = {
       url: 'https://doi.org/10.4121/21501402',
     },
     {
+      id: 'DSYHSHydrostatics',
+      title:
+        'Delft Systematic Yacht Hull Series hydrostatics data, DSYHS_hydrostatics_fullscale.xlsx, canoe body upright',
+      url: 'https://doi.org/10.4121/21501375',
+      sha256: '7f13e943e9865e04df2c20a8c2b18ee86c24952605e4ba826888b3e44ba754d0',
+    },
+    {
       id: 'h1bHoldout',
       title: 'The unified physics session result note h1b-holdout.md and the hull builder beside it',
     },
@@ -3145,5 +3152,29 @@ export const ship: AuthoredShip = {
       },
     },
   ],
-  checks: {},
+  // The build's own stations hold the printed waterline beam to 0.04 mm; the loft's resampling by girth rounds the
+  // corner where each elliptical section meets its straight flare at the waterline, which moves the lofted beam there
+  // by up to 0.43 percent (Sysser 20), so the beam is checked to half a percent. The draft is the build's to a
+  // millimetre. The printed waterline length and canoe body volume are not checks the build's lines can pass (ADR
+  // 0016, Limits): its sections reach the waterline along the whole hull, 10.6495 m against the printed 9.99936, 6.5 percent long, and are
+  // elliptical, so the canoe body below the waterline is 2.451 m^3 against the printed 2.372 m^3, 3.3 percent full.
+  checks: {
+    afloat: {
+      waterline: 0,
+      waterlineBeam: {
+        printed: {
+          value: 2.49984,
+          src: "DSYHSHydrostatics, printed: Sysser 33 at full scale, Lwl 10 m, Bwl 2.500 m, at the build's length, 9.99936 m for the series' 10 (x 0.999936)",
+        },
+        tolerance: 0.0125,
+      },
+      canoeDraft: {
+        printed: {
+          value: 0.229985,
+          src: "DSYHSHydrostatics, printed: Sysser 33 at full scale, Lwl 10 m, Tc 0.230 m, at the build's length, 9.99936 m for the series' 10 (x 0.999936)",
+        },
+        tolerance: 0.001,
+      },
+    },
+  },
 }

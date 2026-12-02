@@ -179,7 +179,7 @@ const measure = (harness: Harness): Measurement => {
 
   // Between the points: the hull law's own wave drag at 5 knots on her design load, the sailing load she is floated at
   // for the table, read through a captive step at her rest attitude.
-  const hull = shipHull(hboat, 'sailing')
+  const hull = shipHull(hboat, hboat.hull.designLoad.loadCondition)
   const rest = restAttitude(hull, constants)
   const speed = NOTE_KNOTS * KNOT
   const readout = holdAt(hull, flatWater(constants), towedAt(speed, 0, 0, rest.height, rest.pitch))
@@ -188,7 +188,7 @@ const measure = (harness: Harness): Measurement => {
   // The method computed at that speed itself, in newtons: its ratio times the weight of the water the canoe body
   // displaces at the cut.
   const direct = waveDragTable(hboat.hull.stations, baked.flotation, gravity, [froude])
-  const density = hboat.provenance.figures.designDensity
+  const density = hboat.hull.designLoad.density.value
   const methodDrag = (direct.dragOverWeight[0] ?? Number.NaN) * density * gravity * direct.volume
   values['hboat.knots5'] = drag
   logs['hboat.knots5.froude'] = froude

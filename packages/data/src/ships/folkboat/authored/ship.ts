@@ -1,5 +1,6 @@
 import type { AuthoredShip } from '@luovi/core'
 import { balticWater } from '../../../shared/water.ts'
+import { folkboatReference } from '../reference.ts'
 
 // The International Folkboat as the unified physics session's reference model defines her (boats_def.mjs,
 // gen_hulls.mjs): waterline length, beam, draft and mass from the class (GOB), every other dimension estimated. Her
@@ -2121,5 +2122,16 @@ export const ship: AuthoredShip = {
       },
     },
   ],
-  checks: { beam: { printed: { value: 2.25, src: 'GOB: beam 7.38 ft' }, tolerance: 0.005 } },
+  // GOB prints its feet to the hundredth, 3 mm. Her length overall (GOB 25.75 ft) and displacement (GOB 4740 lb) are
+  // not checks (folkboatReference): her lines end at the waterline, 1.82 m short of the length overall, and GOB names
+  // neither the waterline nor the water its displacement floats at; on their own waterline in the Baltic water her
+  // lines displace 2164 kg.
+  checks: {
+    beam: { printed: { value: 2.25, src: 'GOB: beam 7.38 ft' }, tolerance: 0.005 },
+    afloat: {
+      waterline: 0,
+      waterlineLength: { printed: folkboatReference.waterlineLength, tolerance: 0.005 },
+      draft: { printed: folkboatReference.draft, tolerance: 0.005 },
+    },
+  },
 }

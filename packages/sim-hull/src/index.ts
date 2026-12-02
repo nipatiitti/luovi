@@ -1,6 +1,6 @@
-export { createHull, createHullState, stepHull, towHull } from './hull.ts'
-export type { PreparedHull } from './prepared.ts'
-export { attitudeOf, restAttitude, type RestWater, type Waterline, waterlineOf } from './rest.ts'
+export { createHull, createHullState, floatingHull, stepHull, towHull } from './hull.ts'
+export type { Floating, PreparedHull } from './prepared.ts'
+export { attitudeOf, restAttitude, type RestOptions, type RestWater, type Waterline, waterlineOf } from './rest.ts'
 export { prepareSections } from './sections.ts'
 export { waveDragTable } from './waveTable.ts'
 export {
@@ -18,5 +18,6 @@ export {
   type PrepareOptions,
   type RestAttitude,
   type SectionTables,
+  type Weight,
   type Wrench,
 } from './types.ts'

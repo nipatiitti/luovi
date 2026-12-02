@@ -1,14 +1,13 @@
 // Released at rest at her class model's sailing flotation, the H-boat finds her own sinkage, trim and heel from
 // buoyancy against her mass (ADR 0014: no righting coefficient, no prescribed rise) and stays there. The rest attitude
-// the law solves for her design load, the rig's carried weight with it, reproduces the flotation the bake solved for her
-// wave drag table.
+// the law solves for her design load, the rig's carried weight on it, is the flotation the bake recorded for her wave
+// drag table: the bake solves it with the same function on the same section geometry.
 
-import { type MassProperties, resolveLoad } from '@luovi/core'
+import { composeRig, resolveLoad, SettingsSchema } from '@luovi/core'
 import { abs, max } from '@luovi/core/math'
 import { hboatReference, ships } from '@luovi/data'
-import { attitudeOf, BODY, createHull, createHullState, restAttitude, waterlineOf } from '@luovi/sim-world'
+import { attitudeOf, BODY, buildRig, createHullState, restAttitude, rigWeight, waterlineOf } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
-import { designLoadOf } from './design-load.ts'
 import { DEGREE, defaultConstants, flatWater, freeRun, shipHull, startAt } from './hull-rigs.ts'
 
 /** s: released, then watched from SETTLED to RUN, past the heave and pitch decay (periods about 1.5 s). */
@@ -40,17 +39,21 @@ const measure = (harness: Harness): Measurement => {
   const rest = restAttitude(hull, sea.constants)
   const restLine = waterlineOf(hull, rest)
 
-  // The design load floated as the bake floated it: the rigid body and the rig's carried weight about their common
-  // centre, in the design water. The rest solve reads the load's mass and centre and not its inertia, so the rigid
-  // body's inertia stands in for the whole.
-  const designLoad = designLoadOf(ships.hboat, sea.constants)
-  const total = designLoad.load.mass + designLoad.rig.mass
-  const centre = (k: 0 | 1 | 2): number =>
-    (designLoad.load.mass * designLoad.load.centre[k] + designLoad.rig.mass * designLoad.rig.centre[k]) / total
-  const afloat: MassProperties = { ...designLoad.load, mass: total, centre: [centre(0), centre(1), centre(2)] }
-  const designHull = createHull(ships.hboat.hull, afloat)
-  const designWater = { ...sea.constants, waterDensity: designLoad.density }
-  const designLine = waterlineOf(designHull, restAttitude(designHull, designWater))
+  // The design load her hull block names, floated as the world floats a ship: the load condition's rigid body with the
+  // weight her rig carries for those sail sets on it, built as the bake builds it (no tuning, the default strips), in
+  // the design water.
+  const designLoad = ships.hboat.hull.designLoad
+  const designHull = shipHull(ships.hboat, designLoad.loadCondition)
+  const carried = rigWeight(
+    buildRig(composeRig(ships.hboat.rig, designLoad.sailSets), {
+      rows: SettingsSchema.entries.sailStrips.default,
+      airDensity: sea.constants.airDensity,
+      gravity: sea.constants.gravity,
+      mirrorHeight: ships.hboat.hull.deckHeight,
+    }),
+  )
+  const designWater = { ...sea.constants, waterDensity: designLoad.density.value }
+  const designLine = waterlineOf(designHull, restAttitude(designHull, designWater, { outside: carried }))
   const { z: designZ, trim: designTrim } = ships.hboat.hull.waveDrag.flotation
   return {
     values: {
@@ -74,6 +77,7 @@ const measure = (harness: Harness): Measurement => {
       'rest.trimDegrees.classModel': sailing.trimDegrees,
       'designFlotation.loadCondition': designLoad.loadCondition,
       'designFlotation.sailSets': designLoad.sailSets.join(' and '),
+      'designFlotation.rigCarried': carried.mass,
       'designFlotation.waterlineAtOrigin': designZ,
       'designFlotation.trimDegrees': designTrim / DEGREE,
       loadMass: resolveLoad(ships.hboat, sailing.loadCondition).mass,
@@ -97,12 +101,12 @@ export const benchmark: Benchmark = {
     { id: 'sinkage', unit: 'm', kind: 'band', min: 0, max: 0.03 },
     { id: 'trim', unit: 'deg', kind: 'band', min: 0, max: 1 },
     { id: 'heel', unit: 'deg', kind: 'band', min: 0, max: 0.5 },
-    // The law's rest of her design load, the rig's weight with it, less the bake's design flotation: the waterline's
-    // height at station 5 and its trim. The bake integrates its stations and the law places each section's buoyancy at
-    // its station rather than at its immersed centroid, two solves of one balance that a sweeper measured 0.69 mm and
-    // 0.031 degrees apart (ADR 0016, Limits). So 1.5 mm and 0.05 degrees.
-    { id: 'designFlotation.z', unit: 'm', kind: 'band', min: -0.0015, max: 0.0015 },
-    { id: 'designFlotation.trim', unit: 'deg', kind: 'band', min: -0.05, max: 0.05 },
+    // The law's rest of her design load, the rig's weight on it, less the bake's design flotation: the waterline's
+    // height at station 5 and its trim. The bake solves the flotation with the same restAttitude on the same section
+    // geometry, which createHull prepares as the bake's floatingHull does, so nothing but the last Newton step, under
+    // 1e-10, can part them: a micrometre and a hundred-thousandth of a degree.
+    { id: 'designFlotation.z', unit: 'm', kind: 'band', min: -1e-6, max: 1e-6 },
+    { id: 'designFlotation.trim', unit: 'deg', kind: 'band', min: -1e-5, max: 1e-5 },
   ],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),

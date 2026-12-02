@@ -234,7 +234,7 @@ export interface Floating {
  * with the heel held), and the water's forces there.
  */
 export const freeFloating = (hull: PreparedHull, environment: EnvironmentQuery, heel: number): Floating => {
-  const { height, pitch } = restAttitude(hull, environment.constants, heel)
+  const { height, pitch } = restAttitude(hull, environment.constants, { heel })
   return { height, pitch, readout: holdAt(hull, environment, towedAt(0, 0, heel, height, pitch)) }
 }
 
