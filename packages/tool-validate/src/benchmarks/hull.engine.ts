@@ -13,7 +13,7 @@
 
 import { type MassProperties, resolveLoad, TICKS_PER_SECOND } from '@luovi/core'
 import { abs, hypot, max, sqrt } from '@luovi/core/math'
-import { hboatReference, ships } from '@luovi/data'
+import { hboatReference, referenceSeas, ships } from '@luovi/data'
 import {
   BODY,
   createHull,
@@ -26,7 +26,6 @@ import {
 } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
 import { DEGREE, freeRun, helmRate, startAt } from './hull-rigs.ts'
-import { REFERENCE_SEAS } from './reference-seas.ts'
 
 const SECONDS = 60
 /**
@@ -210,7 +209,7 @@ export const benchmark: Benchmark = {
   tier: 'quick',
   engines: true,
   // The sailing-day sea: waves the boat feels without being thrown about.
-  scenario: REFERENCE_SEAS.sailingDay,
+  scenario: referenceSeas.sailingDay,
   gates: [
     { id: 'hash', unit: 'u32', kind: 'exact' },
     // A whole tick over a quarter tick at the end of the minute, the speed as its mean over the last ten seconds: the

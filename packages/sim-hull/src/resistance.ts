@@ -42,7 +42,8 @@ const dragOverWeight = (table: WaveDragTable, fn: number): number => {
 
 /**
  * Wave-making drag from the hull block's table, N, a drag opposing u (ADR 0014, provisional): the table holds drag over
- * the whole ship's weight, so it is the ratio times this load's weight (ADR 0016).
+ * the weight of the design load's rigid mass, without the weight its rig carries, so it is the ratio times the weight
+ * of this load's rigid mass, the mass the law turns (ADR 0016).
  */
 export const waveDrag = (u: number, table: WaveDragTable, mass: number, gravity: number): number =>
   sign(u) * mass * gravity * dragOverWeight(table, abs(u) / sqrt(gravity * table.length))
