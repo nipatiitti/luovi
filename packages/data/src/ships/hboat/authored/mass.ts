@@ -1,4 +1,5 @@
 import type { AuthoredShip } from '@luovi/core'
+import { MAST_ATHWARTSHIPS, MAST_FORE_AND_AFT, MAST_LENGTH } from './rig.ts'
 
 // The H-boat's mass items: the class model's mass budget and the items it computes from its own geometry (decision
 // D10), in the drawing's body frame (x forward from station 5, y to port, z up from the construction waterline), each
@@ -11,12 +12,11 @@ import type { AuthoredShip } from '@luovi/core'
 // the bake solves to bring the weighed boat to the class minimum. The crew is one item on the centreplane that the crew
 // control moves between the rails.
 
-/** The mast's fore-and-aft section, 116 mm (ORC2020 DiaL): a tang on its front face is half of it forward of the axis. */
-const FRONT_FACE = 0.058
-/** The mast's athwartships section, 80 mm (ORC2020): a shroud tang or spreader root on its side is half of it out. */
-const SIDE = 0.04
-/** Fractions of the 9.4 m mast from its heel (A.3.2), as the rig block measures them. */
-const MAST_LENGTH = 9.4
+/** A tang on the mast's front face is half its fore-and-aft section forward of the axis. */
+const FRONT_FACE = MAST_FORE_AND_AFT / 2
+/** A shroud tang or spreader root on the mast's side is half its athwartships section out. */
+const SIDE = MAST_ATHWARTSHIPS / 2
+// Fractions of the mast from its heel, as the rig block measures them.
 /** The lower shrouds' tangs: 3520 above band 1 (A.3.2), which is 550 above the heel (CR2022 3.5.2.7). */
 const AT_LOWER_TANGS = (0.55 + 3.52) / MAST_LENGTH
 /** The spreader roots: the class model's spreader brackets, 4.22 m up the mast from its heel. */
