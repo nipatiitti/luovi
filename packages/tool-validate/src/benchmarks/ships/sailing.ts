@@ -6,7 +6,7 @@
 import { type ShipDefinition, TICKS_PER_SECOND } from '@luovi/core'
 import { abs, atan2, max, min, PI, round, sqrt, TWO_PI } from '@luovi/core/math'
 import { hboatReference, ships } from '@luovi/data'
-import { readControl, readShipBody, type WorldShip } from '@luovi/sim-world'
+import { readControl, readShipBody, type Snapshot, type WorldShip } from '@luovi/sim-world'
 import type { Harness } from '../../harness/types.ts'
 
 export const DEGREE = PI / 180
@@ -361,6 +361,18 @@ export const startSailing = (harness: Harness, run: SailingRun): Sailing => {
     tack: run.tack,
     helmsman: createHelmsman(headingFor(run.angle, run.tack), STEADY_HELM_LIMIT),
     crewman: { out: reach, reach, heel: run.crewHeel ?? 0 },
+  }
+}
+
+/** The same sailing resumed from a snapshot, with its helmsman and crew as they were. */
+export const resumed = (from: Sailing, snapshot: Snapshot): Sailing => {
+  from.harness.resume(snapshot)
+  return {
+    harness: from.harness,
+    ship: onlyShip(from.harness),
+    tack: from.tack,
+    helmsman: { ...from.helmsman },
+    crewman: { ...from.crewman },
   }
 }
 

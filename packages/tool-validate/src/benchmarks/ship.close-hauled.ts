@@ -6,12 +6,15 @@
 //   of about 300 kg. Sailed as #55's pass mark and its coupled reference run sailed her: 45 degrees off the true wind by
 //   heading, at full trim and at the class's trim for the wind.
 // - Her rating (the polar benchmark definition, #19): the best speed made good to windward in 8 and 16 knots of true
-//   wind, found over a small search of headings, with the rating's crew of 300 kg.
+//   wind, found as the rating finds its own, by a search of heading, trim and where the crew sits (searchBeat), with
+//   the rating's crew of 300 kg.
 //
 // The whole table is logged (details); the reference hull's coupled run of ADR 0015 is logged beside it, not gated.
 
-import { atan2, min, round, tan } from '@luovi/core/math'
+import { composeRig } from '@luovi/core'
+import { atan2, max, min, round, tan } from '@luovi/core/math'
 import { hboatReference } from '@luovi/data'
+import type { Snapshot } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
 import {
   classTrim,
@@ -19,15 +22,18 @@ import {
   degrees,
   FRESH,
   hboat,
+  headingFor,
   KNOT,
   knots,
   MEDIUM,
-  sail,
+  resumed,
+  type Sailing,
+  setControl,
   settleAndMeasure,
   startSailing,
+  trimControls,
   type Trim,
   type Window,
-  headingFor,
 } from './ships/sailing.ts'
 
 /** rad: #55's pass mark and the coupled reference run sailed her 45 degrees off the true wind. */
@@ -45,11 +51,19 @@ const SETTLE = 40
 const WINDOW = 30
 const START_SPEED = 2.5
 
-/** Headings off the true wind the search sails, wide to narrow, warm-started each from the one before. */
-const SEARCH = [47, 44, 41, 38, 35, 32, 29].map((angle) => angle * DEGREE)
-/** s: a 3 degree change of heading settles within 15 s in the time histories. */
-const SEARCH_SETTLE = 25
-const SEARCH_WINDOW = 20
+/** s: a 3 degree change of heading or a step of one control settles within 15 s in the time histories. */
+const SEARCH_SETTLE = 20
+const SEARCH_WINDOW = 15
+/**
+ * m/s: a step must gain more than a hundredth of a knot of speed made good to be taken, the last digit the logs
+ * keep, so the search does not wander on differences no log shows.
+ */
+const SEARCH_GAIN = 0.01 * KNOT
+/**
+ * Points sailed at most for one wind, about twice what the search takes in 8 and 16 knots (35 and 28), so the full tier's
+ * time stays bounded if a change to the model leaves the search wandering.
+ */
+const SEARCH_TRIALS = 60
 
 interface Row {
   readonly label: string
@@ -94,35 +108,157 @@ const sailRow = (harness: Harness, r: Row): Window => {
   return settleAndMeasure(sailing, SETTLE, WINDOW)
 }
 
-interface Beat {
-  readonly best: Window
+/** A point of the beat search: the heading off the true wind, the trim, and the heel the crew holds (Crewman). */
+interface BeatPoint {
+  /** rad. */
   readonly angle: number
-  readonly trimName: string
-  readonly all: readonly { readonly angle: number; readonly trimName: string; readonly window: Window }[]
+  readonly trim: Trim
+  /** rad to leeward. */
+  readonly heel: number
 }
 
-/** The best speed made good over the search's headings for each trim, the search warm-started wide to narrow. */
-const searchBeat = (harness: Harness, wind: number, trims: readonly (readonly [string, Trim])[]): Beat => {
-  const all: { angle: number; trimName: string; window: Window }[] = []
-  for (const [trimName, trim] of trims) {
-    const sailing = startSailing(harness, {
-      wind,
-      angle: SEARCH[0] ?? OWNER_ANGLE,
-      tack: 'port',
-      trim,
-      sailSets: ['jib'],
-      startSpeed: START_SPEED,
-    })
-    sail(sailing, SETTLE - SEARCH_SETTLE)
-    for (const angle of SEARCH) {
-      sailing.helmsman.target = headingFor(angle, 'port')
-      all.push({ angle, trimName, window: settleAndMeasure(sailing, SEARCH_SETTLE, SEARCH_WINDOW) })
+/** One coordinate the search steps: where it is read and set on a point, its step and its bounds, in its own unit. */
+interface Coordinate {
+  readonly id: string
+  readonly step: number
+  readonly min: number
+  readonly max: number
+  readonly get: (p: BeatPoint) => number
+  readonly set: (p: BeatPoint, value: number) => BeatPoint
+}
+
+const rigControls = composeRig(hboat.rig, ['jib']).controls
+
+const controlRange = (id: string): { readonly min: number; readonly max: number } => {
+  const control = rigControls.find((c) => c.id === id)
+  if (control === undefined) throw new Error(`the H-boat's rig has no control ${id}`)
+  return control
+}
+
+const trimCoordinate = (
+  id: keyof Trim,
+  step: number,
+  range: { readonly min: number; readonly max: number },
+): Coordinate => ({
+  id,
+  step,
+  min: range.min,
+  max: range.max,
+  get: (p) => p.trim[id],
+  set: (p, value) => ({ ...p, trim: { ...p.trim, [id]: value } }),
+})
+
+/**
+ * The search's coordinates, heading first because it moves her most, and a step of each about what a sailor changes at
+ * once: 3 degrees of heading; 5 cm of mainsheet and 2.5 cm of jib sheet, an eighth of the traveller's 0.7 m track and
+ * a quarter of the jib car's 0.3 m, each about a hand's movement; a quarter of the backstay's 0.24 m from just taut to
+ * hard on; and 3 degrees of heel, from upright to the 25 degrees the class calls on her feet.
+ */
+const COORDINATES: readonly Coordinate[] = [
+  {
+    id: 'heading',
+    step: 3 * DEGREE,
+    min: 26 * DEGREE,
+    max: 50 * DEGREE,
+    get: (p) => p.angle,
+    set: (p, angle) => ({ ...p, angle }),
+  },
+  trimCoordinate('mainsheet', 0.05, controlRange('mainsheet')),
+  trimCoordinate('jibSheet', 0.025, controlRange('jibSheetPort')),
+  trimCoordinate('traveller', 0.125, controlRange('traveller')),
+  trimCoordinate('jibCar', 0.25, controlRange('jibCarPort')),
+  trimCoordinate('backstay', 0.06, { min: FRESH.backstay, max: MEDIUM.backstay }),
+  {
+    id: 'crewHeel',
+    step: 3 * DEGREE,
+    min: 0,
+    max: 25 * DEGREE,
+    get: (p) => p.heel,
+    set: (p, heel) => ({ ...p, heel }),
+  },
+]
+
+interface Trial {
+  readonly point: BeatPoint
+  readonly window: Window
+  /** Share of the way from the centreline to the windward rail where the crew ended, negative to leeward. */
+  readonly crewOut: number
+  readonly snapshot: Snapshot
+  readonly sailing: Sailing
+}
+
+/** Speed made good when steady; an unsteady window is never taken. */
+const worth = (trial: Trial): number => (trial.window.settled ? trial.window.vmg : Number.NEGATIVE_INFINITY)
+
+/** Settles a sailing at a point for `settle` s and measures it, keeping where it ended to sail the next point from. */
+const measureTrial = (sailing: Sailing, point: BeatPoint, settle: number): Trial => {
+  const window = settleAndMeasure(sailing, settle, SEARCH_WINDOW)
+  return { point, window, crewOut: sailing.crewman.out, snapshot: sailing.harness.snapshot(), sailing }
+}
+
+/** Sails a point from where `from` ended: its controls, heading and heel set, then settled and measured. */
+const trialFrom = (from: Trial, point: BeatPoint): Trial => {
+  const sailing = resumed(from.sailing, from.snapshot)
+  for (const [control, target] of Object.entries(trimControls(point.trim, sailing.tack))) {
+    setControl(sailing.harness, sailing.ship, control, target)
+  }
+  sailing.helmsman.target = headingFor(point.angle, sailing.tack)
+  sailing.crewman.heel = point.heel
+  return measureTrial(sailing, point, SEARCH_SETTLE)
+}
+
+interface Beat {
+  readonly best: Trial
+  /** Every point sailed, in order, and whether the search took it. */
+  readonly trials: readonly { readonly trial: Trial; readonly taken: boolean }[]
+}
+
+/**
+ * Her best speed made good to windward, found as the rating finds its own, over trim and crew as well as heading (ORC
+ * VPP 2026, section 3.1). A coordinate descent (ADR 0010): from the class's trim for the wind, each coordinate in turn
+ * is stepped one way while that gains, else the other way, each point sailed from the steady state of the best so far,
+ * and the coordinates are taken round in turn until every one has been tried from the best point without a step. The class's light row (jib car forward) has no wind of its own in the
+ * wiki and North's light air ends at 4 knots (tuningFor), so both rating winds start from the class's row as
+ * classTrim gives it and the search moves the car where that is faster.
+ */
+const searchBeat = (harness: Harness, wind: number): Beat => {
+  const start: BeatPoint = { angle: OWNER_ANGLE, trim: classTrim(wind), heel: 0 }
+  const sailing = startSailing(harness, {
+    wind,
+    angle: start.angle,
+    tack: 'port',
+    trim: start.trim,
+    sailSets: ['jib'],
+    startSpeed: START_SPEED,
+  })
+  let best = measureTrial(sailing, start, SETTLE)
+  const trials: { trial: Trial; taken: boolean }[] = [{ trial: best, taken: true }]
+  // Coordinates tried from the best point without a step since the last step taken.
+  let idle = 0
+  for (let k = 0; idle < COORDINATES.length && trials.length < SEARCH_TRIALS; k = (k + 1) % COORDINATES.length) {
+    const c = COORDINATES[k]
+    if (c === undefined) break
+    idle += 1
+    for (const direction of [1, -1]) {
+      let stepped = false
+      for (;;) {
+        const from = c.get(best.point)
+        const value = max(c.min, min(c.max, from + direction * c.step))
+        if (value === from) break
+        const trial = trialFrom(best, c.set(best.point, value))
+        const taken = worth(trial) > worth(best) + SEARCH_GAIN
+        trials.push({ trial, taken })
+        if (!taken) break
+        best = trial
+        stepped = true
+      }
+      if (stepped) {
+        idle = 0
+        break
+      }
     }
   }
-  let best = all[0]
-  for (const point of all) if (best === undefined || point.window.vmg > best.window.vmg) best = point
-  if (best === undefined) throw new Error('the beat search sailed nothing')
-  return { best: best.window, angle: best.angle, trimName: best.trimName, all }
+  return { best, trials }
 }
 
 /**
@@ -166,6 +302,21 @@ const detail = (label: string, trimName: string, crew: number, wind: number, w: 
 
 const rating = hboatReference.ratingPolarNonSpinnaker
 
+const millimetres = (length: number): number => round(length * 1000) / 1000
+
+/** A searched point in a sailor's terms: heading, trim on her tack, and the heel the crew held and where it sat. */
+const pointDetail = (trial: Trial): Record<string, number> => ({
+  headingDeg: degrees(trial.point.angle),
+  mainsheetM: millimetres(trial.point.trim.mainsheet),
+  jibSheetM: millimetres(trial.point.trim.jibSheet),
+  travellerFromWindward: trial.point.trim.traveller,
+  jibCarFromAft: trial.point.trim.jibCar,
+  backstayM: millimetres(trial.point.trim.backstay),
+  crewHeelDeg: degrees(trial.point.heel),
+  heelDeg: degrees(trial.window.heel),
+  crewOut: round(trial.crewOut * 100) / 100,
+})
+
 const measure = (harness: Harness): Measurement => {
   const owner = new Map<string, Window>()
   const details: Record<string, number | string>[] = []
@@ -184,33 +335,22 @@ const measure = (harness: Harness): Measurement => {
 
   const beats = rating.trueWind.map((windKnots) => {
     const wind = windKnots * KNOT
-    const trims: (readonly [string, Trim])[] =
-      classTrim(wind) === FRESH
-        ? [
-            ['full', MEDIUM],
-            ['class fresh', FRESH],
-          ]
-        : [['class medium', MEDIUM]]
-    return { windKnots, wind, beat: searchBeat(harness, wind, trims) }
+    return { windKnots, wind, beat: searchBeat(harness, wind) }
   })
   for (const { windKnots, wind, beat } of beats) {
-    for (const point of beat.all) {
-      details.push(
-        detail(
-          `rating ${String(windKnots)}kn ${String(degrees(point.angle))}deg`,
-          point.trimName,
-          crewKg,
-          wind,
-          point.window,
-        ),
-      )
+    for (const [k, { trial, taken }] of beat.trials.entries()) {
+      details.push({
+        ...detail(`rating ${String(windKnots)}kn trial ${String(k)}`, 'searched', crewKg, wind, trial.window),
+        ...pointDetail(trial),
+        taken: taken ? 'yes' : '',
+      })
     }
   }
   const vmgRatio = (k: number): number => {
     const found = beats[k]
     const target = rating.beatVmg[k]
     if (found === undefined || target === undefined) throw new Error('no rating column')
-    return settledOr(found.beat.best, found.beat.best.vmg / KNOT / target)
+    return settledOr(found.beat.best.window, found.beat.best.window.vmg / KNOT / target)
   }
 
   const helmOf = (label: string): number => settledOr(at(label), at(label).weatherHelm / DEGREE)
@@ -223,15 +363,14 @@ const measure = (harness: Harness): Measurement => {
   }
   for (const [k, { windKnots, beat }] of beats.entries()) {
     const prefix = `rating.${String(windKnots)}kn`
-    logs[`${prefix}.vmgKn`] = knots(beat.best.vmg)
+    const { window } = beat.best
+    logs[`${prefix}.vmgKn`] = knots(window.vmg)
     logs[`${prefix}.vmgKn.rating`] = rating.beatVmg[k] ?? Number.NaN
-    logs[`${prefix}.headingDeg`] = degrees(beat.angle)
-    logs[`${prefix}.courseAngleDeg`] = degrees(beat.best.courseAngle)
+    logs[`${prefix}.courseAngleDeg`] = degrees(window.courseAngle)
     logs[`${prefix}.angleDeg.rating`] = rating.beatAngle[k] ?? Number.NaN
-    logs[`${prefix}.trim`] = beat.trimName
-    logs[`${prefix}.speedKn`] = knots(beat.best.speed)
-    logs[`${prefix}.heelDeg`] = degrees(beat.best.heel)
-    logs[`${prefix}.atSearchEdge`] = beat.angle === SEARCH[SEARCH.length - 1] ? 'yes' : 'no'
+    logs[`${prefix}.speedKn`] = knots(window.speed)
+    logs[`${prefix}.trials`] = beat.trials.length
+    for (const [key, value] of Object.entries(pointDetail(beat.best))) logs[`${prefix}.${key}`] = value
   }
   const twelve = at('12ms-full')
   logs['12ms-full.settled'] = twelve.settled ? 'yes' : 'no'
