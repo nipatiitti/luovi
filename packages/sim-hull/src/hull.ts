@@ -4,13 +4,13 @@ import { hullLaw } from '@luovi/data'
 import { buoyancy } from './buoyancy.ts'
 import { pitchFromDesign, STILL_WATER, stationKinematics } from './kinematics.ts'
 import { stateLayout } from './layout.ts'
-import type { PreparedHull } from './prepared.ts'
+import type { Floating, PreparedHull } from './prepared.ts'
 import { fitRadiation, MEMORY_BLOCKS } from './radiation.ts'
 import { friction, waveDrag } from './resistance.ts'
-import { prepareSections } from './sections.ts'
+import { prepareGeometry, prepareSections } from './sections.ts'
 import { advanceWater, applySliceImpulses, lateralForces, startSlices } from './slices.ts'
 import { BODY, READOUT } from './types.ts'
-import type { CaptiveMotion, HullStart, HullStepInput, PrepareOptions } from './types.ts'
+import type { CaptiveMotion, HullStart, HullStepInput, PrepareOptions, Weight } from './types.ts'
 import { advanceMemory, verticalForces } from './vertical.ts'
 import { createWorkspace, resetSums } from './workspace.ts'
 import type { Sums } from './workspace.ts'
@@ -23,6 +23,14 @@ const runningIntegral = (values: Float64Array, h: number): Float64Array => {
   return out
 }
 
+/** m, each of n stations' length in sums over the hull, spaced h apart: the trapezoid rule's weights. */
+const trapezoid = (n: number, h: number): Float64Array => {
+  const strip = new Float64Array(n).fill(h)
+  strip[0] = 0.5 * h
+  strip[n - 1] = 0.5 * h
+  return strip
+}
+
 /**
  * Prepares a hull block floating a load condition's rigid body (resolveLoad): its section tables, the radiation
  * memory's fit and the step's scratch space. The law turns about the load's centre, wherever it is, and reads its
@@ -33,9 +41,6 @@ export const createHull = (block: HullBlock, load: MassProperties, options: Prep
   const n = sections.stationCount
   const h = sections.spacing
   const layout = stateLayout(n, MEMORY_BLOCKS)
-  const strip = new Float64Array(n).fill(h)
-  strip[0] = 0.5 * h
-  strip[n - 1] = 0.5 * h
   return {
     block,
     load,
@@ -43,13 +48,28 @@ export const createHull = (block: HullBlock, load: MassProperties, options: Prep
     stateLength: layout.length,
     layout,
     radiation: fitRadiation(MEMORY_BLOCKS),
-    strip,
+    strip: trapezoid(n, h),
     length: (n - 1) * h,
     sharpnessIntegral: runningIntegral(sections.sharpness, h),
     canoeSharpnessIntegral: runningIntegral(sections.canoeSharpness, h),
     turningIntegral: runningIntegral(sections.turning, h),
     workspace: createWorkspace(n, layout.sliceSlots, MEMORY_BLOCKS),
   }
+}
+
+/**
+ * The stations and blades of a hull floating a rigid body, prepared for a rest attitude alone: the sections' geometry
+ * as createHull prepares it with the same options, without the added masses, which cost seconds and which a flotation
+ * does not read, and without the wave drag table, whose flotation the bake solves on this.
+ */
+export const floatingHull = (
+  shape: Pick<HullBlock, 'stations' | 'blades'>,
+  load: Weight,
+  options: PrepareOptions = {},
+): Floating => {
+  const sections = prepareGeometry(shape, options)
+  const n = sections.stationCount
+  return { sections, load, strip: trapezoid(n, sections.spacing), workspace: createWorkspace(n, 0, 0) }
 }
 
 /**
@@ -116,7 +136,7 @@ const waterForces = (hull: PreparedHull, state: Float64Array, input: HullStepInp
   const { sums } = hull.workspace
   resetSums(sums)
   stationKinematics(hull, state, environment, tick)
-  buoyancy(hull, density, gravity)
+  buoyancy(hull, state[BODY.pitch] ?? 0, density, gravity)
   verticalForces(hull, state, dt, density, gravity)
   lateralForces(hull, state, controls.rudderFrom, controls.rudderTo, dt, density, gravity)
   const u = state[BODY.u] ?? 0

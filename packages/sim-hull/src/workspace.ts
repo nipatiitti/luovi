@@ -62,6 +62,8 @@ export interface Workspace {
   readonly dx: Float64Array
   readonly dy: Float64Array
   readonly dz: Float64Array
+  /** m, one offset turned to levelled axes (toLevelled), before it is copied where it belongs. */
+  readonly offset: Float64Array
   /** m, world position of the datum point. */
   readonly east: Float64Array
   readonly north: Float64Array
@@ -201,6 +203,7 @@ export const createWorkspace = (stationCount: number, sliceSlots: number, memory
     dx: station(),
     dy: station(),
     dz: station(),
+    offset: new Float64Array(3),
     east: station(),
     north: station(),
     up: station(),

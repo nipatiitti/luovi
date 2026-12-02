@@ -1,7 +1,7 @@
 import { TICKS_PER_SECOND } from '@luovi/core'
 import type { EnvironmentQuery } from '@luovi/core'
 import { atan2, cos, max, min, sin } from '@luovi/core/math'
-import type { PreparedHull } from './prepared.ts'
+import type { Floating, PreparedHull } from './prepared.ts'
 import { BODY, SECTION, SECTION_STRIDE } from './types.ts'
 
 /**
@@ -37,12 +37,31 @@ export const STILL_WATER: EnvironmentQuery = {
 const tickRate = (tick: number): number => (tick > 0 ? TICKS_PER_SECOND : 0)
 
 /**
- * Each station's datum point from the rigid body: its offset from the centre of gravity in levelled axes and its world
- * position, which is also where the sea is first asked. The body rotates from levelled axes by pitch about y, then roll
- * about x; levelled axes turn with yaw only. A centre off the centreplane puts every datum point beside it, so the
- * buoyancy's lever about it carries the weight's heeling moment.
+ * A body-frame offset (bx, by, bz) in levelled axes, written into out: the body rotates from levelled axes by pitch
+ * about y, then roll about x, given here by their sines and cosines; levelled axes turn with yaw only.
  */
-const placeDatumPoints = (hull: PreparedHull, state: Float64Array): void => {
+export const toLevelled = (
+  bx: number,
+  by: number,
+  bz: number,
+  sr: number,
+  cr: number,
+  sp: number,
+  cp: number,
+  out: Float64Array,
+): void => {
+  const rolledZ = by * sr + bz * cr
+  out[0] = bx * cp + rolledZ * sp
+  out[1] = by * cr - bz * sr
+  out[2] = -bx * sp + rolledZ * cp
+}
+
+/**
+ * Each station's datum point from the rigid body: its offset from the centre of gravity in levelled axes and its world
+ * position, which is also where the sea is first asked. A centre off the centreplane puts every datum point beside
+ * it, so the buoyancy's lever about it carries the weight's heeling moment.
+ */
+const placeDatumPoints = (hull: Floating, state: Float64Array): void => {
   const { sections, workspace: ws } = hull
   const [xG, yG, zG] = hull.load.centre
   const roll = state[BODY.roll] ?? 0
@@ -57,15 +76,12 @@ const placeDatumPoints = (hull: PreparedHull, state: Float64Array): void => {
   const xW = state[BODY.x] ?? 0
   const yW = state[BODY.y] ?? 0
   const zW = state[BODY.z] ?? 0
-  const { points } = ws
+  const { points, offset } = ws
   for (let i = 0; i < sections.stationCount; i += 1) {
-    const bx = (sections.x[i] ?? 0) - xG
-    const by = -yG
-    const bz = -zG
-    const rolledZ = by * sr + bz * cr
-    const dx = bx * cp + rolledZ * sp
-    const dy = by * cr - bz * sr
-    const dz = -bx * sp + rolledZ * cp
+    toLevelled((sections.x[i] ?? 0) - xG, -yG, -zG, sr, cr, sp, cp, offset)
+    const dx = offset[0] ?? 0
+    const dy = offset[1] ?? 0
+    const dz = offset[2] ?? 0
     ws.dx[i] = dx
     ws.dy[i] = dy
     ws.dz[i] = dz
@@ -86,12 +102,7 @@ const placeDatumPoints = (hull: PreparedHull, state: Float64Array): void => {
  * local apparent vertical (gravity less the water's acceleration at the datum point), so a hull on a wave face rights
  * itself to the face; its level is the surface's height above the datum point.
  */
-const sampleAttitudes = (
-  hull: PreparedHull,
-  state: Float64Array,
-  environment: EnvironmentQuery,
-  tick: number,
-): void => {
+const sampleAttitudes = (hull: Floating, state: Float64Array, environment: EnvironmentQuery, tick: number): void => {
   const { sections, workspace: ws } = hull
   const { water, previous } = ws
   const gravity = environment.constants.gravity
@@ -181,6 +192,20 @@ const relativeMotion = (hull: PreparedHull, state: Float64Array, tick: number): 
 }
 
 /**
+ * Each station's attitude from the rigid body and the sea, and its section sampled there (ADR 0014 step 1): all that
+ * buoyancy in still water reads.
+ */
+export const placeSections = (
+  hull: Floating,
+  state: Float64Array,
+  environment: EnvironmentQuery,
+  tick: number,
+): void => {
+  placeDatumPoints(hull, state)
+  sampleAttitudes(hull, state, environment, tick)
+}
+
+/**
  * Each station's attitude from the rigid body and the sea, the sections sampled at it, and its motion through the
  * water (ADR 0014 steps 1 and 2). The water's acceleration is its orbital velocity's change since the previous tick at
  * the same points; at tick 0 there is no previous tick and it is zero.
@@ -191,8 +216,7 @@ export const stationKinematics = (
   environment: EnvironmentQuery,
   tick: number,
 ): void => {
-  placeDatumPoints(hull, state)
-  sampleAttitudes(hull, state, environment, tick)
+  placeSections(hull, state, environment, tick)
   querySeaAtLaws(hull, state, environment, tick)
   relativeMotion(hull, state, tick)
 }

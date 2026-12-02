@@ -3,16 +3,18 @@ import { abs, exp, floor, max, min, PI, sqrt, tan } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
 import { dryAddedMass, sectionAddedMass } from './sectionAddedMass.ts'
 import { closeOutline, heelOutline, heightRange, immerse, resampleHalf, withBlade } from './sectionPolygon.ts'
-import { SECTION, SECTION_STRIDE } from './types.ts'
-import type { PrepareOptions, SectionTables } from './types.ts'
+import { GEOMETRY_STRIDE, SECTION, SECTION_STRIDE } from './types.ts'
+import type { PrepareOptions, SectionGeometry, SectionTables } from './types.ts'
 
 // The prepared sections of a boat (ADR 0014): per station, every quantity the section law reads about its section, at
 // every table heel and water level, from the real outline clipped at the surface. The law samples them at each
-// station's own attitude, so heel, sinkage, trim and a passing wave all change the section it sees.
+// station's own attitude, so heel, sinkage, trim and a passing wave all change the section it sees. The geometry is
+// prepared first and alone, which is all a flotation reads; the added masses are solved on its entries after it.
 
 /**
- * Stations along the hull: 0.1 m apart on the H-boat, whose keel is then 20 stations long and rudder 6, and whose
- * upright displaced volume summed over them is within 0.1% of a 2000-slice integral of the same lines.
+ * Stations along the hull, 64 spacings over its length: 0.13 m on the H-boat's 8.25 m, whose keel then spans 16
+ * spacings and rudder 4, and whose upright displaced volume at her design flotation summed over them is within 0.03%
+ * of 2001 stations' at the same water levels.
  */
 const DEFAULT_STATIONS = 65
 
@@ -123,20 +125,26 @@ const smallestBilgeRadius = (outline: Float64Array, surface: number): number => 
   return smallest
 }
 
+/** The stations and blades a section is cut from. */
+type HullShape = Pick<HullBlock, 'stations' | 'blades'>
+
 /** One station's outlines, before heel. */
-interface StationOutlines {
+interface StationShape {
   /** The canoe body and the deepest blade, as built. */
   readonly whole: Float64Array
   /** The canoe body alone. */
   readonly canoe: Float64Array
   /** The whole, thickened for the boundary-element solve. */
   readonly solve: Float64Array
-  readonly sharpness: number
-  readonly canoeSharpness: number
-  readonly turning: number
+  /** The deepest blade below the canoe body here, or null. */
+  readonly deepest: BladeAt | null
+  /** m, the canoe body's lowest point. */
+  readonly canoeLow: number
+  /** m, the whole section's lowest point. */
+  readonly low: number
 }
 
-const stationOutlines = (hull: HullBlock, halves: readonly Float64Array[], x: number): StationOutlines => {
+const stationShape = (hull: HullShape, halves: readonly Float64Array[], x: number): StationShape => {
   const { stations } = hull
   let k = 1
   while (k < stations.length - 1 && (stations[k]?.x ?? 0) > x) k += 1
@@ -162,9 +170,19 @@ const stationOutlines = (hull: HullBlock, halves: readonly Float64Array[], x: nu
   const canoe = closeOutline(half, 0)
   const [low, high] = heightRange(whole)
   const solve = closeOutline(withDeepest, SOLVE_THICKNESS * max(high - low, GEOMETRY_TOLERANCE))
+  return { whole, canoe, solve, deepest, canoeLow, low }
+}
 
-  // Sharpness and turning share at the design attitude: upright, the surface at the design flotation, the attitude the
-  // hull was drawn to float at, whatever load a scenario floats it at.
+/**
+ * A station's sharpness and turning share at the design attitude: upright, the surface at the design flotation, the
+ * attitude the hull was drawn to float at, whatever load a scenario floats it at.
+ */
+const designShares = (
+  hull: HullBlock,
+  shape: StationShape,
+  x: number,
+): { readonly sharpness: number; readonly canoeSharpness: number; readonly turning: number } => {
+  const { canoe, deepest, canoeLow, low } = shape
   const { z: designZ, trim: designTrim } = hull.waveDrag.flotation
   const surface = designZ + x * tan(designTrim)
   const draft = max(0, surface - low)
@@ -178,7 +196,7 @@ const stationOutlines = (hull: HullBlock, halves: readonly Float64Array[], x: nu
   const bladeDepth = deepest === null ? 0 : surface - deepest.tipZ
   const turning =
     deepest !== null && bladeDepth > 0 ? (deepest.hinge * max(0, bladeDepth - canoeDraft)) / bladeDepth : 0
-  return { whole, canoe, solve, sharpness, canoeSharpness, turning }
+  return { sharpness, canoeSharpness, turning }
 }
 
 /**
@@ -195,78 +213,26 @@ const checkEntry = (table: Float64Array, o: number, level: number, station: numb
   }
 }
 
+/** Where a table's entries lie: per station and heel row, the lowest table level and the step between levels. */
+interface Grid {
+  readonly stationCount: number
+  readonly heels: Float64Array
+  readonly levelCount: number
+  readonly levelBase: Float64Array
+  readonly levelStep: Float64Array
+}
+
 /**
- * Prepares the section tables of a hull block from its stations and blades. Deterministic: the same block gives the
- * same tables everywhere.
+ * Writes the first `stride` words of every station's record in out (stride SECTION_STRIDE) from a table of that
+ * stride on the grid: linear in heel between rows and in level between levels, a heel to port the mirror of the same
+ * heel to starboard.
  */
-export const prepareSections = (hull: HullBlock, options: PrepareOptions = {}): SectionTables => {
-  const stationCount = options.stationCount ?? DEFAULT_STATIONS
-  const heels = Float64Array.from(options.heelAngles ?? DEFAULT_HEELS)
-  const levelCount = options.levelCount ?? DEFAULT_LEVELS
-  const firstX = hull.stations[0]?.x ?? 0
-  const lastX = hull.stations[hull.stations.length - 1]?.x ?? 0
-  const rising = heels.every((heel, h) => (h === 0 ? heel === 0 : heel > (heels[h - 1] ?? 0)))
-  if (stationCount < 2 || !rising || levelCount < 2 || !(firstX > lastX)) {
-    throw new RangeError('prepareSections: needs two stations bow first, heel angles rising from 0 and two levels')
-  }
-  const spacing = (firstX - lastX) / (stationCount - 1)
-  const halves = hull.stations.map((station) => resampleHalf(station.outline, OUTLINE_POINTS))
-
-  const heelCount = heels.length
-  const x = new Float64Array(stationCount)
-  const sharpness = new Float64Array(stationCount)
-  const canoeSharpness = new Float64Array(stationCount)
-  const turning = new Float64Array(stationCount)
-  // Per station and heel row: the lowest table level and the step between levels.
-  const levelBase = new Float64Array(stationCount * heelCount)
-  const levelStep = new Float64Array(stationCount * heelCount)
-  const table = new Float64Array(stationCount * heelCount * levelCount * SECTION_STRIDE)
-
-  for (let i = 0; i < stationCount; i += 1) {
-    const xi = firstX - i * spacing
-    x[i] = xi
-    const outlines = stationOutlines(hull, halves, xi)
-    sharpness[i] = outlines.sharpness
-    canoeSharpness[i] = outlines.canoeSharpness
-    turning[i] = outlines.turning
-    const whole = new Float64Array(outlines.whole.length)
-    const canoe = new Float64Array(outlines.canoe.length)
-    const solve = new Float64Array(outlines.solve.length)
-    for (let h = 0; h < heelCount; h += 1) {
-      const heel = heels[h] ?? 0
-      heelOutline(outlines.whole, heel, whole)
-      heelOutline(outlines.canoe, heel, canoe)
-      heelOutline(outlines.solve, heel, solve)
-      const [low, high] = heightRange(whole)
-      const step = max(high - low, GEOMETRY_TOLERANCE) / (levelCount - 1)
-      levelBase[i * heelCount + h] = low
-      levelStep[i * heelCount + h] = step
-      for (let l = 0; l < levelCount; l += 1) {
-        const level = low + l * step
-        const wet = immerse(whole, level)
-        const canoeWet = immerse(canoe, level)
-        // The solve's outline is thickened, so it is wet a little below the true keel; where the true section is dry
-        // its added masses are the dry ones, which keeps the sway height continuous from dry to wet.
-        const added = wet.area > 0 ? sectionAddedMass(immerse(solve, level).chains, level) : dryAddedMass(level)
-        const o = ((i * heelCount + h) * levelCount + l) * SECTION_STRIDE
-        table[o + SECTION.area] = wet.area
-        table[o + SECTION.centroidY] = wet.centroidY
-        table[o + SECTION.centroidZ] = wet.centroidZ
-        table[o + SECTION.breadth] = wet.breadth
-        table[o + SECTION.depth] = wet.depth
-        table[o + SECTION.canoeDepth] = canoeWet.depth
-        table[o + SECTION.swayMass] = added.sway
-        table[o + SECTION.swayMassZ] = added.swayZ
-        table[o + SECTION.heaveMass] = added.heave
-        table[o + SECTION.canoeCentroidY] = canoeWet.centroidY
-        table[o + SECTION.girth] = wet.girth
-        checkEntry(table, o, level, i, heel)
-      }
-    }
-  }
-
-  const lastHeel = heels[heelCount - 1] ?? 0
-  const sample = (heel: Float64Array, level: Float64Array, out: Float64Array): void => {
+const sampler =
+  (grid: Grid, table: Float64Array, stride: number) =>
+  (heel: Float64Array, level: Float64Array, out: Float64Array): void => {
+    const { stationCount, heels, levelCount, levelBase, levelStep } = grid
+    const heelCount = heels.length
+    const lastHeel = heels[heelCount - 1] ?? 0
     for (let i = 0; i < stationCount; i += 1) {
       const signedHeel = heel[i] ?? 0
       const a = min(abs(signedHeel), lastHeel)
@@ -286,15 +252,14 @@ export const prepareSections = (hull: HullBlock, options: PrepareOptions = {}): 
       const l1 = min(floor(q1), levelCount - 2)
       const g1 = q1 - l1
 
-      const a0 = (row0 * levelCount + l0) * SECTION_STRIDE
-      const a1 = (row1 * levelCount + l1) * SECTION_STRIDE
+      const a0 = (row0 * levelCount + l0) * stride
+      const a1 = (row1 * levelCount + l1) * stride
       const o = i * SECTION_STRIDE
-      for (let s = 0; s < SECTION_STRIDE; s += 1) {
-        const v0 = (table[a0 + s] ?? 0) + g0 * ((table[a0 + SECTION_STRIDE + s] ?? 0) - (table[a0 + s] ?? 0))
-        const v1 = (table[a1 + s] ?? 0) + g1 * ((table[a1 + SECTION_STRIDE + s] ?? 0) - (table[a1 + s] ?? 0))
+      for (let s = 0; s < stride; s += 1) {
+        const v0 = (table[a0 + s] ?? 0) + g0 * ((table[a0 + stride + s] ?? 0) - (table[a0 + s] ?? 0))
+        const v1 = (table[a1 + s] ?? 0) + g1 * ((table[a1 + stride + s] ?? 0) - (table[a1 + s] ?? 0))
         out[o + s] = v0 + f * (v1 - v0)
       }
-      // A section heeled to port is the mirror of the same section heeled to starboard.
       if (signedHeel < 0) {
         out[o + SECTION.centroidY] = -(out[o + SECTION.centroidY] ?? 0)
         out[o + SECTION.canoeCentroidY] = -(out[o + SECTION.canoeCentroidY] ?? 0)
@@ -302,5 +267,128 @@ export const prepareSections = (hull: HullBlock, options: PrepareOptions = {}): 
     }
   }
 
-  return { stationCount, x, spacing, sharpness, canoeSharpness, turning, sample }
+/** The geometry's tables, with what prepareSections builds the added masses on. */
+interface GeometryTables {
+  readonly geometry: SectionGeometry
+  readonly grid: Grid
+  readonly shapes: readonly StationShape[]
+  /** Stride GEOMETRY_STRIDE, on the grid. */
+  readonly table: Float64Array
+}
+
+const geometryTables = (hull: HullShape, options: PrepareOptions): GeometryTables => {
+  const stationCount = options.stationCount ?? DEFAULT_STATIONS
+  const heels = Float64Array.from(options.heelAngles ?? DEFAULT_HEELS)
+  const levelCount = options.levelCount ?? DEFAULT_LEVELS
+  const firstX = hull.stations[0]?.x ?? 0
+  const lastX = hull.stations[hull.stations.length - 1]?.x ?? 0
+  const rising = heels.every((heel, h) => (h === 0 ? heel === 0 : heel > (heels[h - 1] ?? 0)))
+  if (stationCount < 2 || !rising || levelCount < 2 || !(firstX > lastX)) {
+    throw new RangeError('prepareSections: needs two stations bow first, heel angles rising from 0 and two levels')
+  }
+  const spacing = (firstX - lastX) / (stationCount - 1)
+  const halves = hull.stations.map((station) => resampleHalf(station.outline, OUTLINE_POINTS))
+
+  const heelCount = heels.length
+  const x = new Float64Array(stationCount)
+  const levelBase = new Float64Array(stationCount * heelCount)
+  const levelStep = new Float64Array(stationCount * heelCount)
+  const table = new Float64Array(stationCount * heelCount * levelCount * GEOMETRY_STRIDE)
+  const shapes: StationShape[] = []
+  let lowest = Infinity
+  let highest = -Infinity
+
+  for (let i = 0; i < stationCount; i += 1) {
+    const xi = firstX - i * spacing
+    x[i] = xi
+    const shape = stationShape(hull, halves, xi)
+    shapes.push(shape)
+    const whole = new Float64Array(shape.whole.length)
+    const canoe = new Float64Array(shape.canoe.length)
+    for (let h = 0; h < heelCount; h += 1) {
+      const heel = heels[h] ?? 0
+      heelOutline(shape.whole, heel, whole)
+      heelOutline(shape.canoe, heel, canoe)
+      const [low, high] = heightRange(whole)
+      if (h === 0) {
+        lowest = min(lowest, low)
+        highest = max(highest, high)
+      }
+      const step = max(high - low, GEOMETRY_TOLERANCE) / (levelCount - 1)
+      levelBase[i * heelCount + h] = low
+      levelStep[i * heelCount + h] = step
+      for (let l = 0; l < levelCount; l += 1) {
+        const level = low + l * step
+        const wet = immerse(whole, level)
+        const canoeWet = immerse(canoe, level)
+        const o = ((i * heelCount + h) * levelCount + l) * GEOMETRY_STRIDE
+        table[o + SECTION.area] = wet.area
+        table[o + SECTION.centroidY] = wet.centroidY
+        table[o + SECTION.centroidZ] = wet.centroidZ
+        table[o + SECTION.breadth] = wet.breadth
+        table[o + SECTION.depth] = wet.depth
+        table[o + SECTION.canoeDepth] = canoeWet.depth
+        table[o + SECTION.canoeCentroidY] = canoeWet.centroidY
+        table[o + SECTION.girth] = wet.girth
+      }
+    }
+  }
+
+  const grid = { stationCount, heels, levelCount, levelBase, levelStep }
+  const geometry = { stationCount, x, spacing, lowest, highest, sample: sampler(grid, table, GEOMETRY_STRIDE) }
+  return { geometry, grid, shapes, table }
+}
+
+/**
+ * The geometry of a hull's sections, without the added masses or the design attitude's shares: what buoyancy and a
+ * rest attitude read. Its tables are the very ones prepareSections starts from with the same options, so a flotation
+ * solved on it is the one a prepared hull of the same block solves. Deterministic.
+ */
+export const prepareGeometry = (hull: HullShape, options: PrepareOptions = {}): SectionGeometry =>
+  geometryTables(hull, options).geometry
+
+/**
+ * Prepares the section tables of a hull block from its stations and blades: the geometry, the added masses at every
+ * one of its table's entries, and the design attitude's shares. Deterministic: the same block gives the same tables
+ * everywhere.
+ */
+export const prepareSections = (hull: HullBlock, options: PrepareOptions = {}): SectionTables => {
+  const { geometry, grid, shapes, table: shapeTable } = geometryTables(hull, options)
+  const { stationCount, heels, levelCount, levelBase, levelStep } = grid
+  const heelCount = heels.length
+  const sharpness = new Float64Array(stationCount)
+  const canoeSharpness = new Float64Array(stationCount)
+  const turning = new Float64Array(stationCount)
+  const table = new Float64Array(stationCount * heelCount * levelCount * SECTION_STRIDE)
+
+  shapes.forEach((shape, i) => {
+    const shares = designShares(hull, shape, geometry.x[i] ?? 0)
+    sharpness[i] = shares.sharpness
+    canoeSharpness[i] = shares.canoeSharpness
+    turning[i] = shares.turning
+    const solve = new Float64Array(shape.solve.length)
+    for (let h = 0; h < heelCount; h += 1) {
+      const heel = heels[h] ?? 0
+      heelOutline(shape.solve, heel, solve)
+      const row = i * heelCount + h
+      for (let l = 0; l < levelCount; l += 1) {
+        const level = (levelBase[row] ?? 0) + l * (levelStep[row] ?? 0)
+        const from = (row * levelCount + l) * GEOMETRY_STRIDE
+        const o = (row * levelCount + l) * SECTION_STRIDE
+        table.set(shapeTable.subarray(from, from + GEOMETRY_STRIDE), o)
+        // The solve's outline is thickened, so it is wet a little below the true keel; where the true section is dry
+        // its added masses are the dry ones, which keeps the sway height continuous from dry to wet.
+        const added =
+          (table[o + SECTION.area] ?? 0) > 0
+            ? sectionAddedMass(immerse(solve, level).chains, level)
+            : dryAddedMass(level)
+        table[o + SECTION.swayMass] = added.sway
+        table[o + SECTION.swayMassZ] = added.swayZ
+        table[o + SECTION.heaveMass] = added.heave
+        checkEntry(table, o, level, i, heel)
+      }
+    }
+  })
+
+  return { ...geometry, sharpness, canoeSharpness, turning, sample: sampler(grid, table, SECTION_STRIDE) }
 }

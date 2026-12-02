@@ -25,7 +25,8 @@ export {
 } from '@luovi/sim-ocean'
 
 // The hull model (ADR 0014): a ship definition's hull block floating a load condition. The benchmarks prepare hulls
-// and run them captive or free through these, and the bake computes the wave drag table with waveDragTable.
+// and run them captive or free through these, and the bake floats its design load with floatingHull and restAttitude,
+// the world's own rest solve, and computes the wave drag table with waveDragTable.
 export {
   attitudeOf,
   BODY,
@@ -33,6 +34,8 @@ export {
   type CaptiveMotion,
   createHull,
   createHullState,
+  type Floating,
+  floatingHull,
   type HullControls,
   type HullModel,
   type HullStart,
@@ -44,6 +47,7 @@ export {
   READOUT_LENGTH,
   type RestAttitude,
   restAttitude,
+  type RestOptions,
   type RestWater,
   SECTION,
   SECTION_STRIDE,
@@ -53,6 +57,7 @@ export {
   type Waterline,
   waterlineOf,
   waveDragTable,
+  type Weight,
   type Wrench,
 } from '@luovi/sim-hull'
 

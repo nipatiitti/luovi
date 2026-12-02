@@ -7,7 +7,7 @@
 // down, yaw is the bow's angle from east, counter-clockwise seen from above. Velocities are held in the levelled axes
 // that turn with yaw only: u ahead, v to port, w up.
 
-import type { EnvironmentQuery, HullBlock, MassProperties } from '@luovi/core'
+import type { EnvironmentQuery, HullBlock, MassProperties, Vec3 } from '@luovi/core'
 
 /** One point of a transverse section: y outboard from the centreplane (>= 0), z up in the body frame, m. */
 export type SectionPoint = readonly [y: number, z: number]
@@ -23,7 +23,9 @@ export interface PrepareOptions {
 }
 
 // What one station's section is at one attitude, as the stride of SectionTables.sample. Positions are relative to the
-// station's datum point (the centreplane at body z 0), in levelled axes: y to port, z up.
+// station's datum point (the centreplane at body z 0), in the section's own plane heeled with it: y to port, z up. The
+// quantities of the section's shape come first and the added masses of the boundary-element solve after them, so a
+// section's geometry is the first GEOMETRY_STRIDE words of its record.
 export const SECTION = {
   /** m^2, immersed area. */
   area: 0,
@@ -37,26 +39,45 @@ export const SECTION = {
   depth: 4,
   /** m, the canoe body's deepest immersed point below the water surface (the blade excluded). */
   canoeDepth: 5,
-  /** m^2, sideways added mass over density with the water surface a rigid wall (the low Froude number limit). */
-  swayMass: 6,
-  /** m, the height at which the sideways added mass acts. */
-  swayMassZ: 7,
-  /** m^2, vertical added mass over density with the water surface at constant pressure (the impact limit). */
-  heaveMass: 8,
   /** m, the canoe body's immersed area centroid, lateral (the blade excluded). */
-  canoeCentroidY: 9,
+  canoeCentroidY: 6,
   /** m, wetted girth, both sides. */
-  girth: 10,
+  girth: 7,
+  /** m^2, sideways added mass over density with the water surface a rigid wall (the low Froude number limit). */
+  swayMass: 8,
+  /** m, the height at which the sideways added mass acts. */
+  swayMassZ: 9,
+  /** m^2, vertical added mass over density with the water surface at constant pressure (the impact limit). */
+  heaveMass: 10,
 } as const
 export const SECTION_STRIDE = 11
+/** Words of a section's record that its shape alone gives: SECTION.area to SECTION.girth. */
+export const GEOMETRY_STRIDE = 8
 
-/** The prepared sections of one boat: per station, a table over heel and water level, from the real section shapes. */
-export interface SectionTables {
+/**
+ * The shape of one boat's sections: per station, a table over heel and water level of what the clipped outline gives,
+ * without the added masses. What a rest attitude reads, and the first part of the hull law's own tables.
+ */
+export interface SectionGeometry {
   readonly stationCount: number
   /** m, body x of each station, bow first, evenly spaced. */
   readonly x: Float64Array
   /** m, the spacing of the stations. */
   readonly spacing: number
+  /** m, body z of the lowest and the highest point of the sections upright. */
+  readonly lowest: number
+  readonly highest: number
+  /**
+   * Writes every station's section geometry at its own attitude into the first GEOMETRY_STRIDE words of its record in
+   * out (stride SECTION_STRIDE) and leaves the rest of the record as it is. heel is the section's heel against the
+   * local water surface, rad, positive to starboard; level is the water surface's height above the station's datum
+   * point, m. Linear between table rows, so a force that reads it is continuous in attitude.
+   */
+  sample(heel: Float64Array, level: Float64Array, out: Float64Array): void
+}
+
+/** The prepared sections of one boat: their geometry and their added masses, from the real section shapes. */
+export interface SectionTables extends SectionGeometry {
   /**
    * 0 for a round bilge to 1 for a knife edge, per station: how sharply the cross-flow must turn round the section,
    * upright at the design flotation of the hull block's wave drag table. This and the two below are properties of the
@@ -67,12 +88,14 @@ export interface SectionTables {
   readonly canoeSharpness: Float64Array
   /** 0 to 1 per station: the share of the section that turns with the helm. */
   readonly turning: Float64Array
-  /**
-   * Writes every station's section at its own attitude into out (stride SECTION_STRIDE). heel is the section's heel
-   * against the local water surface, rad, positive to starboard; level is the water surface's height above the
-   * station's datum point, m. Linear between table rows, so a force that reads it is continuous in attitude.
-   */
+  /** As SectionGeometry.sample, but writing every word of each station's record, the added masses with the geometry. */
   sample(heel: Float64Array, level: Float64Array, out: Float64Array): void
+}
+
+/** A mass and its centre, body frame: kg and m. */
+export interface Weight {
+  readonly mass: number
+  readonly centre: Vec3
 }
 
 /** A prepared boat: immutable, shared by every state stepped against it. */

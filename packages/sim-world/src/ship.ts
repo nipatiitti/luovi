@@ -60,8 +60,8 @@ export interface LoadReport {
   /** The weight the rig carries for the sail sets bent on, which loads the hull through the rig's force (ADR 0015). */
   readonly rig: RigWeight
   /**
-   * Where the hull law floats the rigid body at rest in the scenario's still water: the centre of gravity's height
-   * above the water, heel and trim. The rig's weight is not in it, so a ship started here settles by its share.
+   * Where the hull law floats the rigid body at rest in the scenario's still water with the rig's carried weight on
+   * it: the centre of gravity's height above the water, heel and trim. A ship started here has nothing to settle.
    */
   readonly rest: RestAttitude
   /** The rest attitude's waterline: its body z at x 0 and its trim, rad, bow down. */
@@ -232,7 +232,8 @@ export const setUpShip = (
     startControls[k] = value
   }
 
-  const rest = restAttitude(hull, constants)
+  const carried = rigWeight(rig)
+  const rest = restAttitude(hull, constants, { outside: carried })
   return {
     instance: scenarioShip.instance ?? definition.id,
     definition,
@@ -243,7 +244,7 @@ export const setUpShip = (
     report: {
       definitionHash: hash,
       mass: load,
-      rig: rigWeight(rig),
+      rig: carried,
       rest,
       waterline: waterlineOf(hull, rest),
       checks: definition.provenance.checks,

@@ -2,17 +2,26 @@ import {
   composeRig,
   ContractError,
   type HullStation,
+  type MassProperties,
   parseAuthoredShip,
   parseShip,
   resolveLoad,
+  SettingsSchema,
   SHIP_VERSION,
   type ShipDefinition,
   type WaveDragTable,
 } from '@luovi/core'
 import { min, PI, round, sqrt } from '@luovi/core/math'
-import { waveDragTable } from '@luovi/sim-world'
+import {
+  buildRig,
+  floatingHull,
+  restAttitude,
+  rigWeight,
+  type Waterline,
+  waterlineOf,
+  waveDragTable,
+} from '@luovi/sim-world'
 import { bladeFromPlanform } from './blades.ts'
-import { combine, type Flotation, floatUpright, rigWeight, type Weight } from './flotation.ts'
 import { hydrostatics } from './hydrostatics.ts'
 import { loftHull } from './loft.ts'
 import { bakeMassItems } from './mass.ts'
@@ -88,8 +97,8 @@ const waveTableFroude = (): number[] => {
  */
 const designWaveDrag = (
   stations: readonly HullStation[],
-  flotation: Flotation,
-  rigid: Weight,
+  flotation: Waterline,
+  rigid: MassProperties,
   density: number,
   constants: BakeConstants,
 ): { readonly table: WaveDragTable; readonly factor: number } => {
@@ -134,9 +143,21 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
     )
   }
   const load = resolveLoad({ id, loadConditions: authored.loadConditions, massItems, rig: authored.rig }, loadCondition)
-  const carried = rigWeight(composeRig(authored.rig, sailSets), deckHeight, constants.gravity, constants.airDensity)
-  const design = combine([load, carried])
-  const flotation = floatUpright(shape, design, density.value)
+  // The weight the rig of the design load's sail sets carries at its rest pose, as the world builds it: no tuning, the
+  // scenario's default strips. The cloth's weight is spread over the strips, which places it to within a strip's
+  // height and does not change its total; the air density sets only the mass that resists acceleration.
+  const carried = rigWeight(
+    buildRig(composeRig(authored.rig, sailSets), {
+      rows: SettingsSchema.entries.sailStrips.default,
+      airDensity: constants.airDensity,
+      gravity: constants.gravity,
+      mirrorHeight: deckHeight,
+    }),
+  )
+  // The design flotation is the hull law's own rest of the design load, the solve the world starts a ship from.
+  const floating = floatingHull(shape, load)
+  const water = { waterDensity: density.value, gravity: constants.gravity }
+  const flotation = waterlineOf(floating, restAttitude(floating, water, { outside: carried }))
   const afloat = hydrostatics(shape, flotation, density.value)
   const waveDrag = designWaveDrag(stations, flotation, load, density.value, constants)
 
@@ -163,14 +184,11 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
         parameters: { ...loft.parameters, roundedTo: 1 / PER_METRE },
       },
       checks,
-      // At the design flotation, for benchmarks to log: the design load and its upright flotation, sinkage z (m) and
-      // trim (rad, bow down), and the hull's hydrostatics there.
+      // At the design flotation, for benchmarks to log: the design load's mass, the rig's share of it, its upright
+      // flotation, sinkage z (m) and trim (rad, bow down), and the hull's hydrostatics there.
       figures: {
-        designMass: design.mass,
-        designCentreX: design.centre[0],
-        designCentreZ: design.centre[2],
+        designMass: load.mass + carried.mass,
         designRigMass: carried.mass,
-        designDensity: density.value,
         designFlotationZ: flotation.z,
         designFlotationTrim: flotation.trim,
         designWaterlineLength: afloat.waterlineLength,
