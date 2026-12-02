@@ -24,9 +24,14 @@ import { benchmark as rigMass } from './rig.mass.ts'
 import { benchmark as rigSection } from './rig.section.ts'
 import { benchmark as rigSpinnaker } from './rig.spinnaker.ts'
 import { benchmark as rigSquare } from './rig.square.ts'
+import { benchmark as shipCloseHauled } from './ship.close-hauled.ts'
 import { benchmark as shipEngine } from './ship.engine.ts'
 import { benchmark as shipFleet } from './ship.fleet.ts'
+import { benchmark as shipReach } from './ship.reach.ts'
 import { benchmark as shipRest } from './ship.rest.ts'
+import { benchmark as shipSails } from './ship.sails.ts'
+import { benchmark as shipTack } from './ship.tack.ts'
+import { benchmark as shipTrim } from './ship.trim.ts'
 
 export const benchmarks: readonly Benchmark[] = [
   goldenVectors,
@@ -55,4 +60,9 @@ export const benchmarks: readonly Benchmark[] = [
   shipRest,
   shipEngine,
   shipFleet,
+  shipSails,
+  shipCloseHauled,
+  shipTrim,
+  shipTack,
+  shipReach,
 ]
