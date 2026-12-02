@@ -1,7 +1,7 @@
 import { atan, atan2, cbrt, cos, exp, max, min, PI, sin, sqrt } from '@luovi/core/math'
 import { sailAero } from '@luovi/data'
 import { addHorseshoe, HORSESHOE_STRIDE, luFactor, luSolve } from './lattice.ts'
-import type { Rig } from './model.ts'
+import { beamShape, type Rig } from './model.ts'
 import {
   arcCamber,
   arcHalfAngle,
@@ -111,6 +111,23 @@ export interface RigStepper {
     nodes: Float64Array,
     corners: Float64Array,
   ): void
+  /**
+   * Writes each spar's line in the same frame, m: spar by spar in the definition's order, as many points xyz as `points`
+   * holds per spar (two at least), at equal fractions of its length from heel to tip. A spar that bends is bent as the
+   * rig bends it, by the beam's own shape between its heel, its support and the bending tip, which is a particle and no
+   * node of the definition; any other spar is straight. Read from `state` and `controls` alone.
+   */
+  readSpars(state: Float64Array, controls: Float64Array, pose: RigPose, points: Float64Array): void
+  /**
+   * Writes the section of each strip's cloth, three numbers per strip in readShape's order: its camber, and the share of
+   * its lower and then its upper rung, from edge A toward the corner readShape writes on edge B, that the camber's arc
+   * spans. The camber is the cloth's depth over the arc's own chord: the strip's fill (state) times the camber of the
+   * circular arc its girth makes across the mean of its two rungs, the depth the section law reads. It is positive
+   * toward the side (B - A) x (upper - lower) faces, with B - A the strip's corners across and upper - lower along its
+   * edges, each averaged over the pair. Past the arc's share the roach stands flat along the rung. Read from `state` and
+   * `controls` alone.
+   */
+  readSections(state: Float64Array, controls: Float64Array, pose: RigPose, sections: Float64Array): void
   /** Read-outs of the last substep; computed from state and never fed back. */
   /** N per line, in the definition's order. */
   readonly lineTension: Float64Array
@@ -1111,20 +1128,10 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   const bodyNode = new Float64Array(3 * nodeCount)
   bodyPoint.set(rig.hullBody)
 
-  const readShape = (
-    state: Float64Array,
-    controls: Float64Array,
-    pose: RigPose,
-    nodes: Float64Array,
-    corners: Float64Array,
-  ): void => {
+  /** Fills bodyNode with every node's place in the body frame of a hull at `pose`, from `state` and `controls`. */
+  const placeBody = (state: Float64Array, controls: Float64Array, pose: RigPose): void => {
     if (state.length !== rig.stateLength) {
       throw new RangeError(`The rig state has ${String(rig.stateLength)} numbers, got ${String(state.length)}`)
-    }
-    if (nodes.length !== 3 * namedNodes.length || corners.length !== 12 * stripCount) {
-      throw new RangeError(
-        `The rig's shape is ${String(3 * namedNodes.length)} node and ${String(12 * stripCount)} corner numbers, got ${String(nodes.length)} and ${String(corners.length)}`,
-      )
     }
     resolveWeights(controls)
     const r = pose.rotation
@@ -1140,12 +1147,93 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       bodyPoint[p + 2] = (r[2] ?? 0) * dx + (r[5] ?? 0) * dy + (r[8] ?? 0) * dz
     }
     for (let n = 0; n < nodeCount; n += 1) readNode(bodyPoint, n, bodyNode, 3 * n)
+  }
+
+  const readShape = (
+    state: Float64Array,
+    controls: Float64Array,
+    pose: RigPose,
+    nodes: Float64Array,
+    corners: Float64Array,
+  ): void => {
+    if (nodes.length !== 3 * namedNodes.length || corners.length !== 12 * stripCount) {
+      throw new RangeError(
+        `The rig's shape is ${String(3 * namedNodes.length)} node and ${String(12 * stripCount)} corner numbers, got ${String(nodes.length)} and ${String(corners.length)}`,
+      )
+    }
+    placeBody(state, controls, pose)
     namedNodes.forEach((node, k) => {
       nodes[3 * k] = bodyNode[3 * node] ?? 0
       nodes[3 * k + 1] = bodyNode[3 * node + 1] ?? 0
       nodes[3 * k + 2] = bodyNode[3 * node + 2] ?? 0
     })
     placeCorners(bodyNode, corners)
+  }
+
+  const readSpars = (state: Float64Array, controls: Float64Array, pose: RigPose, points: Float64Array): void => {
+    const each = spars > 0 ? points.length / (3 * spars) : 2
+    if (!Number.isInteger(each) || each < 2) {
+      throw new RangeError(
+        `A spar's line is two points or more for each of ${String(spars)} spars, got ${String(points.length)} numbers`,
+      )
+    }
+    placeBody(state, controls, pose)
+    for (let k = 0; k < spars; k += 1) {
+      const heel = 3 * (rig.sparHeel[k] ?? 0)
+      const tip = 3 * (rig.sparTip[k] ?? 0)
+      const support = rig.sparSupport[k] ?? Number.NaN
+      const bends = !Number.isNaN(support)
+      // On a bending spar a point is the mix buildRig makes of it: the straight line from the heel to the definition's
+      // tip, carried toward the bending tip by the beam's shape there. Any other spar is the line to its tip.
+      const straight = bends ? 3 * (rig.sparEnd[k] ?? 0) : tip
+      for (let j = 0; j < each; j += 1) {
+        const at = j / (each - 1)
+        const shape = bends ? beamShape(at, support) : at
+        const o = 3 * (k * each + j)
+        for (let axis = 0; axis < 3; axis += 1) {
+          points[o + axis] =
+            (1 - at) * (bodyNode[heel + axis] ?? 0) +
+            (at - shape) * (bodyNode[straight + axis] ?? 0) +
+            shape * (bodyNode[tip + axis] ?? 0)
+        }
+      }
+    }
+  }
+
+  const readSections = (state: Float64Array, controls: Float64Array, pose: RigPose, sections: Float64Array): void => {
+    if (sections.length !== 3 * stripCount) {
+      throw new RangeError(`The rig's sections are ${String(3 * stripCount)} numbers, got ${String(sections.length)}`)
+    }
+    placeBody(state, controls, pose)
+    const fillAt = 6 * particleCount + stripCount
+    for (let i = 0; i < stripCount; i += 1) {
+      const lower = rig.stripLower[i] ?? 0
+      const upper = rig.stripUpper[i] ?? 0
+      let railChord2 = 0
+      for (let axis = 0; axis < 3; axis += 1) {
+        const across =
+          0.5 *
+          ((bodyNode[3 * (rig.rungB[lower] ?? 0) + axis] ?? 0) +
+            (bodyNode[3 * (rig.rungB[upper] ?? 0) + axis] ?? 0) -
+            (bodyNode[3 * (rig.rungA[lower] ?? 0) + axis] ?? 0) -
+            (bodyNode[3 * (rig.rungA[upper] ?? 0) + axis] ?? 0))
+        railChord2 += across * across
+      }
+      // The depth measureStrips hands the section law, taken over the arc's chord rather than the whole chord.
+      const girth = 0.5 * ((rig.rungGirth[lower] ?? 0) + (rig.rungGirth[upper] ?? 0))
+      sections[3 * i] = (state[fillAt + i] ?? 0) * arcCamber(arcHalfAngle(sqrt(railChord2), girth))
+      for (let end = 0; end < 2; end += 1) {
+        const rung = end === 0 ? lower : upper
+        const a = 3 * (rig.rungA[rung] ?? 0)
+        const b = 3 * (rig.rungB[rung] ?? 0)
+        const dx = (bodyNode[b] ?? 0) - (bodyNode[a] ?? 0)
+        const dy = (bodyNode[b + 1] ?? 0) - (bodyNode[a + 1] ?? 0)
+        const dz = (bodyNode[b + 2] ?? 0) - (bodyNode[a + 2] ?? 0)
+        const length = sqrt(dx * dx + dy * dy + dz * dz)
+        // placeCorners carries no roach on a rung of no length, so there the arc spans it all.
+        sections[3 * i + 1 + end] = length > TINY ? length / (length + (rig.rungRoach[rung] ?? 0)) : 1
+      }
+    }
   }
 
   const step = (
@@ -1319,6 +1407,8 @@ export const createRigStepper = (rig: Rig): RigStepper => {
     writeRestState,
     step,
     readShape,
+    readSpars,
+    readSections,
     lineTension,
     stripIncidence,
     stripCamber,

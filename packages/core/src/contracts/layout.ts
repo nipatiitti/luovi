@@ -46,6 +46,21 @@ export interface ShipRegions {
      * B there, edge A at the upper rung and edge B there.
      */
     readonly strips: Region
+    /**
+     * m, the same frame: each spar's line, spar by spar in the composed rig's order, the same number of points xyz for
+     * every spar at equal fractions of its length from heel to tip. A spar that bends is bent as the rig bends it, out to
+     * its bending tip, which no rig node marks: a bending spar's tip node stays where the definition puts it, as the
+     * place its tip is sprung to.
+     */
+    readonly spars: Region
+    /**
+     * Per strip in the order of `strips`, three numbers that shape its cloth between its corners. First its camber: the
+     * depth, over the chord, of a circular arc from edge A along each rung, signed toward the side that (B - A) x
+     * (upper - lower) faces, those two being the strip's corners across and along its edges, each averaged over the
+     * pair. Then the share of the lower and of the upper rung, from edge A toward the corner on edge B, that the arc
+     * spans; past it the roach stands flat along the rung, as the rig model holds it. Ratios, frame free.
+     */
+    readonly sections: Region
   }
 }
 

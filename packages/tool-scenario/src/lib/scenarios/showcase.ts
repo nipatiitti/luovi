@@ -34,6 +34,17 @@ const beat: ScenarioInput = {
 export const BEAT: Showcase = { name: 'H-boat beating, sailing day', document: beat }
 
 /**
+ * The same beat with the backstay hauled hard on, at the shortest its control allows (0.24 m inside the span with the
+ * mast straight), so the masthead bends aft over the hounds and the mast bows forward below them.
+ */
+const beatBent: ScenarioInput = {
+  ...beat,
+  ships: beat.ships.map((ship) => ({ ...ship, controls: { ...ship.controls, backstay: 10.25 } })),
+}
+
+export const BEAT_BACKSTAY: Showcase = { name: 'H-boat beating, backstay hard on, sailing day', document: beatBent }
+
+/**
  * The H-boat running under her spinnaker on the sailing day, jib down. The spinnaker is set from starboard, pole to
  * starboard, so she heads 15 degrees clockwise of the wind's east with it on her starboard quarter; the mainsheet is
  * eased to 3.2 m and the spinnaker's guy, downhaul and sheet stand at their rests. She starts at 2.5 m/s and rolls as
@@ -56,9 +67,13 @@ const run: ScenarioInput = {
 
 export const RUN: Showcase = { name: 'H-boat running under spinnaker, sailing day', document: run }
 
-/** The H-boat's beat and run, then the four measured reference seas from `data` without a ship, shortest waves first. */
+/**
+ * The H-boat's beat, the beat with her backstay hard on and her run, then the four measured reference seas from `data`
+ * without a ship, shortest waves first.
+ */
 export const SHOWCASE: readonly Showcase[] = [
   BEAT,
+  BEAT_BACKSTAY,
   RUN,
   { name: 'Archipelago', document: referenceSeas.archipelago },
   { name: 'Sailing day', document: referenceSeas.sailingDay },

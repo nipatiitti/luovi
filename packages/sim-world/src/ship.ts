@@ -151,7 +151,15 @@ export interface ShipLengths {
   readonly lineTensions: number
   readonly rigNodes: number
   readonly strips: number
+  readonly spars: number
+  readonly sections: number
 }
+
+/**
+ * Points each spar's line is published with, heel to tip: a mast held at its hounds bows one way below them and the
+ * other above, and at eight pieces that bow reads as a curve beside the luff the sail hangs on it.
+ */
+const SPAR_POINTS = 9
 
 export const lengthsOf = (ship: ShipSetup): ShipLengths => ({
   controls: ship.controls.length,
@@ -162,6 +170,8 @@ export const lengthsOf = (ship: ShipSetup): ShipLengths => ({
   lineTensions: ship.stepper.rig.lineIds.length,
   rigNodes: 3 * ship.stepper.rig.nodeIds.length,
   strips: 12 * ship.stepper.rig.stripCount,
+  spars: 3 * SPAR_POINTS * ship.stepper.rig.sparHeel.length,
+  sections: 3 * ship.stepper.rig.stripCount,
 })
 
 /**
@@ -261,7 +271,10 @@ export interface ShipRunner {
   start(environment: EnvironmentQuery): void
   /** One tick from `tick` (ADR 0016, Tick); then fills her derived regions. */
   step(environment: EnvironmentQuery, tick: number, wind: WindSampler): void
-  /** Fills the derived regions that are read from state alone: the rig's node positions and strip corners. */
+  /**
+   * Fills the derived regions that are read from state alone: the rig's node positions, strip corners, spar lines and
+   * strip sections.
+   */
   shape(): void
 }
 
@@ -287,6 +300,8 @@ export const runShip = (
   const tensions = region(derived, regions.derived.lineTensions)
   const nodes = region(derived, regions.derived.rigNodes)
   const strips = region(derived, regions.derived.strips)
+  const sparLines = region(derived, regions.derived.spars)
+  const sections = region(derived, regions.derived.sections)
   const rates = Float64Array.from(controls, (control) => control.rate.value)
   const motion: RigMotion = {
     position: new Float64Array(3),
@@ -335,6 +350,8 @@ export const runShip = (
   const shape = (): void => {
     writePose(hullState, centre, motion)
     stepper.readShape(rigState, rigControls, motion, nodes, strips)
+    stepper.readSpars(rigState, rigControls, motion, sparLines)
+    stepper.readSections(rigState, rigControls, motion, sections)
   }
 
   const start = (environment: EnvironmentQuery): void => {

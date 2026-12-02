@@ -130,7 +130,7 @@ type Scheduled =
 /**
  * The layout of the ships' regions, each as long as her models say (ADR 0016): per ship in the state the controls'
  * targets and currents, the hull law's state and the rig's, and in the derived buffer the hull's readout, the rig's
- * loads, the line tensions, the rig's nodes and its strips' corners.
+ * loads, the line tensions, the rig's nodes, its strips' corners, its spars' lines and its strips' sections.
  */
 const layoutOf = (
   setups: readonly ShipSetup[],
@@ -162,6 +162,8 @@ const layoutOf = (
         lineTensions: inDerived(lengths.lineTensions),
         rigNodes: inDerived(lengths.rigNodes),
         strips: inDerived(lengths.strips),
+        spars: inDerived(lengths.spars),
+        sections: inDerived(lengths.sections),
       },
     }
     return { setup, regions }

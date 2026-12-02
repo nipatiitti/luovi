@@ -1,38 +1,42 @@
 import type { RigDefinition } from '@luovi/core'
 import type { TurningBlade } from './hull.ts'
-import { add, cross, MATERIAL, type Material, normalize, scale, sub, VERTEX_FLOATS, type Vec3 } from './mesh.ts'
+import { add, cross, dot, MATERIAL, type Material, normalize, scale, sub, VERTEX_FLOATS, type Vec3 } from './mesh.ts'
 import type { RenderShipSettings } from './settings.ts'
 
 // What moves on a ship each frame, written as a plain triangle list in the body frame: the blades the helm turns, the
-// spars and lines through the rig nodes the simulation placed, and the sails through the strip corners it placed. The
-// positions are the derived buffer's own; nothing here moves a node or shapes a sail.
+// spars along the lines the simulation bent them to, the lines through the rig nodes it placed, and the sails through
+// the strip corners it placed, each strip bellied along its section's arc. The shapes are the derived buffer's own;
+// nothing here moves a node, bends a spar or shapes a sail.
 
-/** A run of round segments through rig nodes: a spar's heel, the nodes on it in order, its tip; or a line's path. */
-interface Round {
+/** A line's path as a run of round segments through rig nodes. */
+interface Line {
   /** Indices into the composed rig's nodes. */
   readonly nodes: readonly number[]
-  readonly radius: number
-  readonly material: Material
 }
 
-/** How one ship's moving parts are drawn, fixed at load: which nodes each round part runs through, and the sails. */
+/** How one ship's moving parts are drawn, fixed at load: the spars, which nodes each line runs through, and the sails. */
 export interface RigPlan {
   readonly turning: readonly TurningBlade[]
-  readonly rounds: readonly Round[]
+  /** m, each spar's radius, in the composed rig's order. */
+  readonly sparRadii: readonly number[]
+  /** Points the derived buffer gives each spar's line. */
+  readonly sparPoints: number
+  readonly lines: readonly Line[]
+  readonly lineRadius: number
   readonly sailCount: number
   readonly stripsPerSail: number
   readonly sides: number
+  /** Pieces a strip's arc is drawn in across its chord; the roach past it is one more. */
+  readonly sailSegments: number
   /** Vertices the frame writes, the same every frame. */
   readonly vertexCount: number
 }
 
-/**
- * The plan for a composed rig whose derived strips number `stripCount`, sail by sail. A spar is drawn through every node
- * that sits on it, in order from heel to tip, so a mast bent by the rig shows its bend where the rig puts its nodes.
- */
+/** The plan for a composed rig whose derived strips number `stripCount` and spar lines `sparWords` words. */
 export const rigPlan = (
   rig: RigDefinition,
   stripCount: number,
+  sparWords: number,
   turning: readonly TurningBlade[],
   settings: RenderShipSettings,
 ): RigPlan => {
@@ -42,33 +46,32 @@ export const rigPlan = (
     if (found === undefined) throw new RangeError(`The rig has no node ${id}`)
     return found
   }
-  const spars: Round[] = rig.spars.map((spar) => {
-    const along = rig.nodes
-      .flatMap((node) => (node.kind === 'spar' && node.spar === spar.id ? [{ id: node.id, at: node.at }] : []))
-      .sort((a, b) => a.at - b.at)
-      .map((node) => at(node.id))
-    return { nodes: [at(spar.heel), ...along, at(spar.tip)], radius: spar.diameter.value / 2, material: MATERIAL.spar }
-  })
-  const lines: Round[] = rig.lines.map((line) => ({
-    nodes: line.path.map(at),
-    radius: settings.lineDiameter / 2,
-    material: MATERIAL.line,
-  }))
+  const sparPoints = rig.spars.length === 0 ? 0 : sparWords / (3 * rig.spars.length)
+  if (!Number.isInteger(sparPoints) || (rig.spars.length > 0 && sparPoints < 2)) {
+    throw new RangeError(
+      `${String(sparWords)} words are no line of points for each of ${String(rig.spars.length)} spars`,
+    )
+  }
+  const lines: Line[] = rig.lines.map((line) => ({ nodes: line.path.map(at) }))
   const sailCount = rig.sails.length
   const stripsPerSail = sailCount === 0 ? 0 : stripCount / sailCount
   if (!Number.isInteger(stripsPerSail)) {
     throw new RangeError(`${String(stripCount)} strips do not divide among ${String(sailCount)} sails`)
   }
-  const rounds = [...spars, ...lines]
-  const segments = rounds.reduce((sum, round) => sum + round.nodes.length - 1, 0)
+  const segments = rig.spars.length * (sparPoints - 1) + lines.reduce((sum, line) => sum + line.nodes.length - 1, 0)
   const blades = turning.reduce((sum, blade) => sum + blade.mesh.indices.length, 0)
   return {
     turning,
-    rounds,
+    sparRadii: rig.spars.map((spar) => spar.diameter.value / 2),
+    sparPoints,
+    lines,
+    lineRadius: settings.lineDiameter / 2,
     sailCount,
     stripsPerSail,
     sides: settings.roundSides,
-    vertexCount: blades + 6 * settings.roundSides * segments + 6 * stripCount,
+    sailSegments: settings.sailSegments,
+    // A sail is two rows of quads a strip, each a quad per piece of its arc and one for its roach.
+    vertexCount: blades + 6 * settings.roundSides * segments + 12 * (settings.sailSegments + 1) * stripCount,
   }
 }
 
@@ -125,40 +128,125 @@ const writeTube = (write: Writer, a: Vec3, b: Vec3, radius: number, sides: numbe
   }
 }
 
+/** One section of a sail as drawn: points from edge A along the arc to its end, then the corner on edge B. */
+interface Section {
+  readonly points: readonly Vec3[]
+  /** Unit directions along the cloth from edge A toward edge B, one per point; the last is the roach's. */
+  readonly tangents: readonly Vec3[]
+}
+
 /**
- * Writes one sail's strips: each strip its own four corners, two triangles, with a normal at each rung that the strips
- * either side of it share, so the cloth shades smoothly up its height as its twist turns it.
+ * The circular arc of signed camber `camber` (depth over chord) from `a` to `end`, bulging square to its chord toward
+ * `facing`, in `segments` pieces of equal arc length, then flat to `b`. An arc whose half angle is theta has camber
+ * tan(theta / 2) / 2, the rig model's own arcCamber.
  */
-const writeSail = (write: Writer, strips: Float64Array, first: number, count: number): void => {
-  const corner = (strip: number, c: number): Vec3 => point(strips, 4 * strip + c)
-  // Each strip's normal from its chord along the two rungs and its span along the two edges.
-  const normals = Array.from({ length: count }, (_, s): Vec3 => {
-    const strip = first + s
-    const chord = add(sub(corner(strip, 1), corner(strip, 0)), sub(corner(strip, 3), corner(strip, 2)))
-    const span = add(sub(corner(strip, 2), corner(strip, 0)), sub(corner(strip, 3), corner(strip, 1)))
-    return normalize(cross(chord, span), [0, 1, 0])
-  })
-  const rung = (r: number): Vec3 => {
-    const below = normals[r - 1]
-    const above = normals[r]
-    if (below === undefined) return above ?? [0, 1, 0]
-    if (above === undefined) return below
-    return normalize(add(below, above), above)
+const section = (a: Vec3, end: Vec3, b: Vec3, camber: number, facing: Vec3, segments: number): Section => {
+  const chord = sub(end, a)
+  const width = Math.hypot(chord[0], chord[1], chord[2])
+  const along = normalize(chord, normalize(sub(b, a), [1, 0, 0]))
+  const across = normalize(sub(facing, scale(along, dot(facing, along))), facing)
+  const half = 2 * Math.atan(2 * camber)
+  const points: Vec3[] = []
+  const tangents: Vec3[] = []
+  for (let j = 0; j <= segments; j += 1) {
+    // The angle from the arc's middle runs from -half to half, so equal steps of it are equal lengths of cloth.
+    const angle = half * ((2 * j) / segments - 1)
+    const flat = Math.abs(half) < 1e-9
+    const radius = flat ? 0 : width / (2 * Math.sin(half))
+    const x = flat ? (width * j) / segments : width / 2 + radius * Math.sin(angle)
+    const y = flat ? 0 : radius * (Math.cos(angle) - Math.cos(half))
+    points.push(add(a, add(scale(along, x), scale(across, y))))
+    tangents.push(add(scale(along, Math.cos(angle)), scale(across, -Math.sin(angle))))
   }
-  for (let s = 0; s < count; s += 1) {
-    const strip = first + s
-    const lower = rung(s)
-    const upper = rung(s + 1)
-    const a0 = corner(strip, 0)
-    const b0 = corner(strip, 1)
-    const a1 = corner(strip, 2)
-    const b1 = corner(strip, 3)
-    write.vertex(a0, lower, MATERIAL.sail)
-    write.vertex(b0, lower, MATERIAL.sail)
-    write.vertex(b1, upper, MATERIAL.sail)
-    write.vertex(a0, lower, MATERIAL.sail)
-    write.vertex(b1, upper, MATERIAL.sail)
-    write.vertex(a1, upper, MATERIAL.sail)
+  points.push(b)
+  tangents.push(along)
+  return { points, tangents }
+}
+
+const mean = (a: Vec3, b: Vec3): Vec3 => scale(add(a, b), 0.5)
+
+/**
+ * Writes one sail as rows of sections from foot to head: each strip's own section across its middle, where the rig
+ * model takes it, and at each rung between two strips the mean of theirs, so the cloth runs on unbroken from strip to
+ * strip; the foot and the head take their one strip's. Each section bows along its arc and its roach stands flat past
+ * it. Every point's normal is square to the cloth's run across and up the sail there, so the belly shades as it curves
+ * away from the light.
+ */
+const writeSail = (
+  write: Writer,
+  strips: Float64Array,
+  sections: Float64Array,
+  first: number,
+  count: number,
+  segments: number,
+): void => {
+  const corner = (s: number, c: number): Vec3 => point(strips, 4 * (first + s) + c)
+  // The arc's end on a rung: its share of the way from the corner on edge A to the corner on edge B.
+  const arcEnd = (s: number, upper: number): Vec3 => {
+    const a = corner(s, 2 * upper)
+    return add(a, scale(sub(corner(s, 2 * upper + 1), a), sections[3 * (first + s) + 1 + upper] ?? 1))
+  }
+  // The side each strip's camber is taken toward: its corners across, crossed with its edges up.
+  const facing = Array.from({ length: count }, (_, s): Vec3 =>
+    normalize(
+      cross(
+        add(sub(corner(s, 1), corner(s, 0)), sub(corner(s, 3), corner(s, 2))),
+        add(sub(corner(s, 2), corner(s, 0)), sub(corner(s, 3), corner(s, 1))),
+      ),
+      [0, 1, 0],
+    ),
+  )
+  const camber = (s: number): number => sections[3 * (first + s)] ?? 0
+  const rows: Section[] = []
+  for (let r = 0; r <= count; r += 1) {
+    // Rung r is the lower rung of strip r, and the upper rung of strip r - 1 at the head.
+    const own = Math.min(r, count - 1)
+    const upper = r === count ? 1 : 0
+    const between = r > 0 && r < count
+    const bulge = between ? normalize(add(facing[r - 1] ?? [0, 1, 0], facing[r] ?? [0, 1, 0]), [0, 1, 0]) : facing[own]
+    rows.push(
+      section(
+        corner(own, 2 * upper),
+        arcEnd(own, upper),
+        corner(own, 2 * upper + 1),
+        between ? 0.5 * (camber(r - 1) + camber(r)) : camber(own),
+        bulge ?? [0, 1, 0],
+        segments,
+      ),
+    )
+    if (r === count) break
+    rows.push(
+      section(
+        mean(corner(r, 0), corner(r, 2)),
+        mean(arcEnd(r, 0), arcEnd(r, 1)),
+        mean(corner(r, 1), corner(r, 3)),
+        camber(r),
+        facing[r] ?? [0, 1, 0],
+        segments,
+      ),
+    )
+  }
+  const last = rows.length - 1
+  for (let i = 0; i < last; i += 1) {
+    for (let j = 0; j <= segments; j += 1) {
+      // The last piece is the roach, which runs in its own flat direction at both its ends.
+      const roach = j === segments
+      const vertex = (row: number, p: number): void => {
+        const here = rows[row]
+        const span = sub(
+          rows[Math.min(row + 1, last)]?.points[p] ?? [0, 0, 1],
+          rows[Math.max(row - 1, 0)]?.points[p] ?? [0, 0, 0],
+        )
+        const tangent = here?.tangents[roach ? segments + 1 : p] ?? [1, 0, 0]
+        write.vertex(here?.points[p] ?? [0, 0, 0], normalize(cross(tangent, span), [0, 1, 0]), MATERIAL.sail)
+      }
+      vertex(i, j)
+      vertex(i, j + 1)
+      vertex(i + 1, j + 1)
+      vertex(i, j)
+      vertex(i + 1, j + 1)
+      vertex(i + 1, j)
+    }
   }
 }
 
@@ -183,25 +271,36 @@ const writeTurning = (write: Writer, blade: TurningBlade, helm: number): void =>
   }
 }
 
+/** The derived buffer's rig regions of one ship, body frame (core's ShipRegions says what each holds). */
+export interface RigShape {
+  readonly nodes: Float64Array
+  readonly strips: Float64Array
+  readonly spars: Float64Array
+  readonly sections: Float64Array
+}
+
 /**
  * Writes the frame's moving parts into `out`, plan.vertexCount vertices: the helm's blades, then every spar and line,
- * then every sail. `nodes` is the derived buffer's rig node positions and `strips` its strip corners, both body frame.
+ * then every sail.
  */
-export const writeRig = (
-  plan: RigPlan,
-  helm: number,
-  nodes: Float64Array,
-  strips: Float64Array,
-  out: Float32Array,
-): void => {
+export const writeRig = (plan: RigPlan, helm: number, shape: RigShape, out: Float32Array): void => {
   const write = writer(out)
   for (const blade of plan.turning) writeTurning(write, blade, helm)
-  for (const round of plan.rounds) {
-    for (let k = 0; k + 1 < round.nodes.length; k += 1) {
-      const a = point(nodes, round.nodes[k] ?? 0)
-      const b = point(nodes, round.nodes[k + 1] ?? 0)
-      writeTube(write, a, b, round.radius, plan.sides, round.material)
+  plan.sparRadii.forEach((radius, k) => {
+    for (let j = 0; j + 1 < plan.sparPoints; j += 1) {
+      const a = point(shape.spars, k * plan.sparPoints + j)
+      const b = point(shape.spars, k * plan.sparPoints + j + 1)
+      writeTube(write, a, b, radius, plan.sides, MATERIAL.spar)
+    }
+  })
+  for (const line of plan.lines) {
+    for (let k = 0; k + 1 < line.nodes.length; k += 1) {
+      const a = point(shape.nodes, line.nodes[k] ?? 0)
+      const b = point(shape.nodes, line.nodes[k + 1] ?? 0)
+      writeTube(write, a, b, plan.lineRadius, plan.sides, MATERIAL.line)
     }
   }
-  for (let s = 0; s < plan.sailCount; s += 1) writeSail(write, strips, s * plan.stripsPerSail, plan.stripsPerSail)
+  for (let s = 0; s < plan.sailCount; s += 1) {
+    writeSail(write, shape.strips, shape.sections, s * plan.stripsPerSail, plan.stripsPerSail, plan.sailSegments)
+  }
 }

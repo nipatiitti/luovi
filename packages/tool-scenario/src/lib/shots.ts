@@ -1,7 +1,7 @@
 import type { Camera } from '@luovi/render-scene'
 import { bearingOf, toDegrees, toRadians } from './angles.ts'
 import type { CameraView } from './cameraControls.ts'
-import { BEAT, RUN } from './scenarios/showcase.ts'
+import { BEAT, BEAT_BACKSTAY, RUN } from './scenarios/showcase.ts'
 import { initialSettings } from './settings.ts'
 
 // The named views `pnpm shots` captures. Each is the page's own state, a showcase scenario, a camera, the Sun and the
@@ -94,12 +94,31 @@ const SHOT_VIEWS: readonly ShotView[] = [
     ...morning,
   },
   {
+    name: 'hboat-backstay',
+    label: 'H-boat close-hauled with the backstay hard on, abeam to windward, close on the upper mast',
+    scenario: BEAT_BACKSTAY.name,
+    // Square to her centreplane, where the mast's bend fore and aft shows in profile, level with the hounds.
+    camera: aboard(14, HEADING - 90, 0, 6.5),
+    view: 'follow',
+    ...daylight,
+  },
+  {
     name: 'hboat-run',
     label: 'H-boat running under spinnaker, three quarters from ahead to windward',
     scenario: RUN.name,
     // She runs about 20 degrees clockwise of east once she has settled; the eye on her starboard bow, on the pole's
     // side, looking back at her.
     camera: aboard(22, -20 - 45 + 180, -8),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-run-astern',
+    label: 'H-boat running under spinnaker, from astern on her windward quarter',
+    scenario: RUN.name,
+    // Looking along her heading from behind the starboard quarter, where the wind comes from, into the spinnaker's
+    // hollow.
+    camera: aboard(22, -20 + 20, -6, 4),
     view: 'follow',
     ...daylight,
   },

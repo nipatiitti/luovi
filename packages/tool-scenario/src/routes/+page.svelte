@@ -35,6 +35,8 @@
   let cascades = $state<boolean[]>([])
   let wireframe = $state(false)
   let foam = $state(true)
+  // The probe grid is a debug aid for the sea's seam: shown over a bare sea, hidden once a load brings a ship.
+  let probeMarkers = $state(true)
   let refusal = $state<string | undefined>(undefined)
   let failure = $state<string | undefined>(undefined)
   let timings = $state<string | undefined>(undefined)
@@ -149,6 +151,7 @@
         }
         if (ships.length > 0) cameraView = 'follow'
         else if (cameraView === 'follow') cameraView = 'orbit'
+        probeMarkers = ships.length === 0
         sea = loaded.sea
         effective = loaded.effectiveScenario
         form = formFor(loaded.effectiveScenario)
@@ -243,7 +246,7 @@
             roughnessLength: effective?.environment.wind.z0.value ?? openSeaRoughnessLength.value,
             tick: slot?.tick ?? 0,
             oceanDebug: { band, cascades, wireframe, foam },
-            markers: slot?.markers ?? noMarkers,
+            markers: probeMarkers ? (slot?.markers ?? noMarkers) : noMarkers,
             ships,
             slot,
           }
@@ -377,6 +380,10 @@
     <label class="toggle">
       <input type="checkbox" bind:checked={wireframe} />
       <span>Wireframe rings</span>
+    </label>
+    <label class="toggle">
+      <input type="checkbox" bind:checked={probeMarkers} />
+      <span>Probe markers</span>
     </label>
     {#if timings !== undefined}
       <p class="hint">GPU: {timings}</p>
