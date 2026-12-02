@@ -212,14 +212,6 @@ export const setUpShip = (
     }
     if (scenarioShip.sailSets.indexOf(set) < k) fail(`sailSets.${String(k)}`, `Expected each sail set once, got ${set}`)
   })
-  const pivots = definition.controls.filter((control) => control.kind === 'pivot')
-  // The hull law turns every hinged blade by one angle, so a second helm would be a control that moves nothing.
-  if (pivots.length > 1) {
-    fail(
-      'definition',
-      `Expected a ship with at most one pivot control, got ${String(pivots.length)} on ${definition.id}`,
-    )
-  }
 
   const load = resolveLoad(definition, scenarioShip.loadCondition)
   const hull = preparedHull(definition, scenarioShip.loadCondition, load)
