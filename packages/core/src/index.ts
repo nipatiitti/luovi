@@ -65,6 +65,8 @@ export {
   type LoadCondition,
   type MassItem,
   type MassProperties,
+  rodMass,
+  sumMasses,
 } from './contracts/mass.ts'
 export {
   type Blade,

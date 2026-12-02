@@ -89,7 +89,7 @@ A named set of a ship's mass items, such as the weighed boat or the boat sailing
 _Avoid_: Loading, trim (bare), displacement condition
 
 **Tuning**:
-A named set of fixed line lengths and rig control rest values for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one; its authored source keeps the guide's gauge readings raw.
+A named set of fixed line lengths and rig control rest values for a ship, such as a tuning guide's light-air or heavy-air settings. A scenario names one. A guide's gauge readings, which set shroud tensions, have nothing to act on until the rig carries shrouds.
 _Avoid_: Rig setup, preset, trim (bare)
 
 **Golden vector**:
@@ -134,7 +134,11 @@ _Avoid_: Regression inputs, static hydrostatics, design hydrostatics
 
 **Rest attitude**:
 The sinkage, heel and trim at which a load condition floats at rest in still water, solved at load from its mass properties and the hull's stations. A scenario's ship starts from it.
-_Avoid_: Flotation, design waterline, static equilibrium (for the attitude)
+_Avoid_: Flotation (bare), design flotation (that is the design load's, solved by the bake), static equilibrium (for the attitude)
+
+**Design flotation**:
+The upright flotation of a ship's design load (a load condition, the sail sets whose rig weight floats with it, and the water's density), solved by the bake: the waterline's height at body x 0 and its trim. The wave drag table is computed there and records it, and the provenance's design figures are taken there. The hull law reads its trim as the attitude the stations were drawn to float at; a scenario's ship floats at its own rest attitude instead.
+_Avoid_: Design waterline (a drawing's drawn line, which the design load need not float at), rest attitude (that is the hull law's solve at load), static waterline
 
 **Stall weight**:
 A lifting surface's share of its attached-flow lift, one below its stall onset angle and zero past its stall end angle, on the local inflow angle. Retired by ADR 0014: a blade's attachment is the section law's own state.

@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { CitedValueSchema } from '../cited.ts'
 import { InertiaTensorSchema, LoadConditionSchema } from './mass.ts'
 import { parseContract } from './parse.ts'
-import { RigBlockSchema } from './rig.ts'
+import { RigBlockSchema, TuningSchema } from './rig.ts'
 import { Vec3Schema } from './scenario.ts'
 import { HullControlSchema, HullStationSchema, SourceSchema } from './ship.ts'
 
@@ -82,6 +82,22 @@ const OffsetsTableSchema = v.pipe(
     stem: v.optional(v.strictObject({ profile: v.pipe(v.array(ProfilePointSchema), v.minLength(2)), src: text })),
     /** A transom plane square to the centreplane through these points on it, cutting the stations abaft it; m. */
     transom: v.optional(v.strictObject({ bottom: ProfilePointSchema, top: ProfilePointSchema, src: text })),
+    /**
+     * The loft's settings for a lines plan its defaults do not suit (another scale, a long overhang); each left out
+     * takes tool-bake's default, which loft.ts gives with its reason, and the provenance records what was used.
+     */
+    loft: v.optional(
+      v.strictObject({
+        /** Stations of the hull block, evenly from the stem head to the transom. */
+        stations: v.optional(v.pipe(v.number(), v.integer(), v.minValue(2))),
+        /** Points of every station's half outline, evenly by girth. */
+        pointsPerSection: v.optional(v.pipe(v.number(), v.integer(), v.minValue(2))),
+        /** Sections the stem profile adds ahead of the last printed row, the last at the stem head. */
+        stemSections: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+        /** m: cells of different columns closer than this name one point of a section: about the drawing's line width. */
+        mergeDistance: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
+      }),
+    ),
   }),
   v.forward(
     v.check(
@@ -121,7 +137,7 @@ const AuthoredHullSchema = v.strictObject({
   /** m, body z of the deck the sails' mirror plane lies in. */
   deckHeight: CitedValueSchema,
   /**
-   * The load whose upright flotation is the ship's design waterline, where the bake computes the wave drag table: a
+   * The load whose upright flotation is the ship's design flotation, where the bake computes the wave drag table: a
    * load condition of this ship with the sail sets bent on, whose rig mass floats with it, in water of `density`
    * (kg/m^3).
    */
@@ -133,10 +149,10 @@ const AuthoredHullSchema = v.strictObject({
 })
 
 /**
- * A mass item as its source gives it. Inertia about the item's own centre comes either as radii of gyration about the
- * body axes through it or as the whole tensor.
+ * A mass item as its source gives it: a body with its mass, centre and inertia about that centre, which comes either
+ * as radii of gyration about the body axes through it or as the whole tensor.
  */
-const AuthoredMassItemSchema = v.strictObject({
+const AuthoredBodySchema = v.strictObject({
   id,
   /** kg. */
   mass: v.pipe(v.number(), v.finite(), v.gtValue(0)),
@@ -150,24 +166,57 @@ const AuthoredMassItemSchema = v.strictObject({
   src: text,
 })
 
-/** How a tuning sets one line: a tension gauge reading as the guide prints it, or a length. */
-const LineSettingSchema = v.variant('kind', [
-  v.strictObject({
-    kind: v.literal('loos'),
-    /** The gauge chart in the shared tables that turns this reading into a tension. */
-    gauge: id,
-    /** The reading, raw. */
-    reading: CitedValueSchema,
-  }),
-  /** m, the line's unstretched length. */
-  v.strictObject({ kind: v.literal('length'), length: PositiveCitedSchema }),
+/** m, a body-frame offset from a point of the rig, for a fitting beside a spar's axis. */
+const OffsetSchema = v.optional(Vec3Schema)
+
+/**
+ * A point a rod passes through: body coordinates, m, or a point of the base rig where it stands at rest, so that it
+ * follows the rig as the rig is authored: a node by id, or a point a fraction of a spar's length from its heel to its
+ * tip. A rod is in every load condition and a sail set is not always bent on, so the point is the base rig's.
+ */
+const RodPointSchema = v.union([
+  Vec3Schema,
+  v.strictObject({ node: id, offset: OffsetSchema }),
+  v.strictObject({ spar: id, at: v.pipe(v.number(), v.minValue(0), v.maxValue(1)), offset: OffsetSchema }),
 ])
 
-const AuthoredTuningSchema = v.strictObject({
-  lines: v.optional(v.record(id, LineSettingSchema), {}),
-  /** The rest value of a rig control, by control id, in the control's unit. */
-  controls: v.optional(v.record(id, CitedValueSchema), {}),
+/**
+ * A wire, a strut or a stock: uniform rods along a path, each piece between two points a rod of no thickness, whose
+ * mass, centre and inertia tool-bake computes. The mass is per metre of the path (`linearMass`, kg/m) or the whole
+ * rod's (`mass`, kg) spread evenly along it.
+ */
+const AuthoredRodSchema = v.pipe(
+  v.strictObject({
+    id,
+    kind: v.literal('rod'),
+    path: v.pipe(v.array(RodPointSchema), v.minLength(2)),
+    linearMass: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0))),
+    mass: v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0))),
+    src: text,
+  }),
+  v.check((rod) => (rod.linearMass === undefined) !== (rod.mass === undefined), 'Expected a linearMass or a mass'),
+)
+
+/**
+ * Lead whose mass tool-bake solves: the ballast items that name one load condition together bring it to `target.mass`
+ * (kg), as a class rule's corrector weights bring a weighed boat to its minimum, split between them in proportion to
+ * their shares. What is weighed is the load condition's other mass items and every spar of the base rig, the sails off,
+ * as a class weighs a boat with her mast and boom. Its inertia is radii of gyration, so it follows the solved mass.
+ */
+const AuthoredBallastSchema = v.strictObject({
+  id,
+  kind: v.literal('ballast'),
+  /** m. */
+  centre: Vec3Schema,
+  /** m, about x (roll), y (pitch) and z (yaw). */
+  radii: Vec3Schema,
+  target: v.strictObject({ loadCondition: id, mass: PositiveCitedSchema }),
+  /** This item's part of the lead, against the shares of the other ballast items that name the same load condition. */
+  share: v.pipe(v.number(), v.finite(), v.gtValue(0)),
+  src: text,
 })
+
+const AuthoredMassItemSchema = v.union([AuthoredBodySchema, AuthoredRodSchema, AuthoredBallastSchema])
 
 /** A printed figure the lofted ship must reproduce, and by how much it may miss, in the figure's unit. */
 const PrintedCheckSchema = v.strictObject({
@@ -199,7 +248,11 @@ export const AuthoredShipSchema = v.strictObject({
   rig: RigBlockSchema,
   massItems: v.array(AuthoredMassItemSchema),
   loadConditions: v.record(id, LoadConditionSchema),
-  tunings: v.record(id, AuthoredTuningSchema),
+  /**
+   * In the contract's own vocabulary: fixed line lengths and control rests. A tuning guide's gauge readings have no
+   * line to set until the rig carries shrouds (ADR 0015, Open).
+   */
+  tunings: v.record(id, TuningSchema),
   controls: v.array(HullControlSchema),
   checks: PrintedChecksSchema,
 })
