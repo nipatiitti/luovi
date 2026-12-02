@@ -93,7 +93,10 @@ export const trimControls = (trim: Trim, tack: Tack): Record<string, number> => 
   }
 }
 
-/** The crew control's value `out` of the way from the centreline to the windward rail on a tack. */
+/**
+ * The crew control's value `out` of the way from the centreline to the windward rail on a tack; a negative `out` is that
+ * share of the way to the leeward rail.
+ */
 const crewAt = (out: number, tack: Tack): number => {
   // The crew control runs from the port rail (min) to the starboard rail (max); the windward rail is port on port tack.
   const middle = 0.5 * (crew.min + crew.max)
@@ -119,8 +122,10 @@ export interface SailingRun {
   readonly startSpeed: number
   /** Control targets beyond the trim's, such as a spinnaker's. */
   readonly extraControls?: Readonly<Record<string, number>>
-  /** The most of the way to the windward rail the crew uses (Crewman); 1 when absent. She starts with it all used. */
+  /** The most of the way to either rail the crew uses (Crewman); 1 when absent. She starts with the crew to windward. */
   readonly crewReach?: number
+  /** rad to leeward, the heel the crew holds (Crewman); upright when absent. */
+  readonly crewHeel?: number
 }
 
 /**
@@ -200,26 +205,32 @@ export const steer = (harness: Harness, ship: WorldShip, helmsman: Helmsman): vo
 }
 
 /**
- * The crew hikes as far as keeps her flat and no further: out toward the windward rail while she heels to leeward and in
- * while she heels to windward, never past the centreline, as a crew does in a breeze and in light air alike; the rating
- * places its crew the same way, anywhere across the boat that sails fastest (ORC VPP 2026, section 4.4.3). `out` is the
- * share of the way from the centreline to the windward rail and `reach` the most of it the crew may use.
+ * The crew moves across the boat to hold her at a heel: toward the windward rail while she heels past it and toward the
+ * leeward rail while she heels short of it, anywhere between the rails. Held upright, the crew hikes in a breeze as far
+ * as it can; set to a heel, it sits in or to leeward in light air to heel her, as a crew does to let the sails fall into
+ * their shape. The rating places its crew anywhere across the boat that sails fastest (ORC VPP 2026, section 4.4.3),
+ * which ship.close-hauled's search does by choosing the heel. `out` is the share of the way from the centreline to the
+ * windward rail, negative to leeward, `reach` the most of it the crew may use either way and `heel` the heel held, rad
+ * to leeward.
  */
 export interface Crewman {
   out: number
   reach: number
+  heel: number
 }
 
 /**
- * 1/(rad s): a fiftieth of the way to the rail a second for each degree of heel. Her 300 kg on the rail stand her up
- * about 17 degrees, so she comes flat over about three seconds, a roll period, without chasing each roll.
+ * 1/(rad s): a fiftieth of the way to the rail a second for each degree of heel off the one held. Her 300 kg on the
+ * rail stand her up about 17 degrees, so she comes to it over about three seconds, a roll period, without chasing each
+ * roll.
  */
 const HIKING = 0.02 / DEGREE
 
 /** One tick of the crew: reads her heel and sends the crew's place between the rails. */
 export const hike = (harness: Harness, ship: WorldShip, tack: Tack, crewman: Crewman): void => {
   const heel = sideOf(tack) * readShipBody(harness.state, ship).roll
-  crewman.out = max(0, min(crewman.reach, crewman.out + (HIKING * heel) / TICKS_PER_SECOND))
+  const out = crewman.out + (HIKING * (heel - crewman.heel)) / TICKS_PER_SECOND
+  crewman.out = max(-crewman.reach, min(crewman.reach, out))
   setControl(harness, ship, crew.id, crewAt(crewman.out, tack))
 }
 
@@ -349,7 +360,7 @@ export const startSailing = (harness: Harness, run: SailingRun): Sailing => {
     ship: onlyShip(harness),
     tack: run.tack,
     helmsman: createHelmsman(headingFor(run.angle, run.tack), STEADY_HELM_LIMIT),
-    crewman: { out: reach, reach },
+    crewman: { out: reach, reach, heel: run.crewHeel ?? 0 },
   }
 }
 
