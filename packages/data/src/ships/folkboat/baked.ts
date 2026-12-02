@@ -11,7 +11,7 @@ export const ship = {
       "max": 0.6109,
       "min": -0.6109,
       "rate": {
-        "src": "Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model",
+        "src": "Estimate: 120 degrees a second, a hand slamming the tiller across: the tillerRate of the reference model.js (\"a hand is that fast\") on the archive branch claude/project-thread-mqnuze, the slammed helm of the result note h4-tack.md there",
         "value": 2.0944,
       },
       "rest": 0,
@@ -386,7 +386,7 @@ export const ship = {
         "stations": 65,
       },
     },
-    "sourceHash": 764803941,
+    "sourceHash": 2105384772,
     "sources": [
       {
         "id": "GOB",
