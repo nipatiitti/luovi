@@ -238,6 +238,22 @@ const PrintedChecksSchema = v.strictObject({
       density: PositiveCitedSchema,
     }),
   ),
+  /** What a table of particulars or a class prints of the hull floating level at `waterline` (body z, m). */
+  afloat: v.optional(
+    v.strictObject({
+      waterline: finite,
+      /** m, the canoe body's, between the ends of its waterline. */
+      waterlineLength: v.optional(PrintedCheckSchema),
+      /** m, the canoe body's greatest breadth at the waterline. */
+      waterlineBeam: v.optional(PrintedCheckSchema),
+      /** m, the deepest point below the waterline, blades included. */
+      draft: v.optional(PrintedCheckSchema),
+      /** m, the canoe body's deepest point below the waterline. */
+      canoeDraft: v.optional(PrintedCheckSchema),
+      /** m^3, the canoe body's volume below the waterline. */
+      canoeVolume: v.optional(PrintedCheckSchema),
+    }),
+  ),
 })
 
 /** One ship's authored source; tool-bake turns it into one ship definition. */

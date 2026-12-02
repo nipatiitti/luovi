@@ -13,18 +13,32 @@ export const BAKE_VERSION = 'tool-bake 1'
 export const sourceHash = (authored: ParsedAuthoredShip): number => canonicalHash(authored)
 
 type Check = Provenance['checks'][number]
+type Afloat = NonNullable<ParsedAuthoredShip['checks']['afloat']>
 
 /**
  * Each figure the authored source prints, beside the lofted hull's: length overall and greatest beam from the stations,
- * and the displacement of the canoe body and blades floating level at the printed waterline in the printed water.
+ * the displacement of the canoe body and blades floating level at the printed waterline in the printed water, and the
+ * particulars of the hull floating level at the waterline they are printed at.
  */
 export const bakeChecks = (
   checks: ParsedAuthoredShip['checks'],
   hull: Pick<HullBlock, 'stations' | 'blades'>,
 ): Check[] => {
-  const { lengthOverall, beam, displacement } = checks
+  const { lengthOverall, beam, displacement, afloat } = checks
   // Length overall and beam are the stations' own, whatever the waterline.
   const shape = hydrostatics(hull, { z: 0 }, 1)
+  // The particulars of the hull floating level at the waterline they are printed at.
+  const particulars = (printed: Afloat): Check[] => {
+    const level = hydrostatics(hull, { z: printed.waterline }, 1)
+    const pairs: readonly (readonly [string, Afloat['draft'], number])[] = [
+      ['waterlineLength', printed.waterlineLength, level.waterlineLength],
+      ['waterlineBeam', printed.waterlineBeam, level.waterlineBeam],
+      ['draft', printed.draft, level.draft],
+      ['canoeDraft', printed.canoeDraft, level.canoeDraft],
+      ['canoeVolume', printed.canoeVolume, level.canoeVolume],
+    ]
+    return pairs.flatMap(([id, check, lofted]) => (check === undefined ? [] : [{ id, ...check, lofted }]))
+  }
   return [
     ...(lengthOverall === undefined ? [] : [{ id: 'lengthOverall', ...lengthOverall, lofted: shape.lengthOverall }]),
     ...(beam === undefined ? [] : [{ id: 'beam', ...beam, lofted: shape.beam }]),
@@ -38,6 +52,7 @@ export const bakeChecks = (
             lofted: hydrostatics(hull, { z: displacement.waterline }, displacement.density.value).displacement,
           },
         ]),
+    ...(afloat === undefined ? [] : particulars(afloat)),
   ]
 }
 
