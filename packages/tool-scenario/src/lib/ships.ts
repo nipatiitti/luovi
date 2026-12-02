@@ -1,10 +1,4 @@
-import {
-  composeRig,
-  type EffectiveScenario,
-  type ShipControl,
-  type ShipDefinition,
-  type StateLayout,
-} from '@luovi/core'
+import { type EffectiveScenario, type ShipControl, type ShipDefinition, type StateLayout } from '@luovi/core'
 import { ships } from '@luovi/data'
 import type { DrawnShip } from '@luovi/render-ship'
 import { readControl, readShipBody } from '@luovi/sim-world'
@@ -40,7 +34,18 @@ export const shipsOf = (
       throw new Error(`The page cannot resolve the loaded ship ${ship.instance} (${ship.definitionId})`)
     }
     const { sailSets } = instance
-    const controls = [...definition.controls, ...composeRig(definition.rig, sailSets).controls]
+    // Every control she declares, by an id unique across her; the layout says which are aboard and in what order.
+    const { base, sailSets: parts } = definition.rig
+    const declared = [
+      ...definition.controls,
+      ...base.controls,
+      ...Object.values(parts).flatMap((part) => part.controls),
+    ]
+    const controls = regions.controlIds.map((id) => {
+      const control = declared.find((candidate) => candidate.id === id)
+      if (control === undefined) throw new Error(`The page cannot find the control ${id} of ${ship.definitionId}`)
+      return control
+    })
     return { definition, sailSets, regions, report: ship.report, controls }
   })
 
