@@ -28,8 +28,10 @@ const main = async (args: readonly string[]): Promise<number> => {
     for (const id of missing) console.error(`missing: ${fileURLToPath(bakedUrl(id))}`)
     for (const id of orphans) console.error(`stale, no authored source: ${fileURLToPath(bakedUrl(id))}`)
     const stale = index !== shipsIndex(ids)
-    if (stale) console.error(`would change: ${fileURLToPath(INDEX)}`)
-    return missing.length > 0 || orphans.length > 0 || stale ? 1 : 0
+    if (stale) console.error(`stale, the bake would change it: ${fileURLToPath(INDEX)}`)
+    const failed = missing.length > 0 || orphans.length > 0 || stale
+    if (failed) console.error('bake:check: the baked files do not match the authored ships; run pnpm bake')
+    return failed ? 1 : 0
   }
 
   for (const id of orphans) {
