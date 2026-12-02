@@ -48,7 +48,8 @@ const BladeSchema = v.strictObject({
 
 /**
  * Upright wave-making drag by the slice method (ADR 0014), computed by the bake from the canoe body's stations cut at
- * the design flotation: where the authored design load, the weight its rig carries included, floats upright at rest.
+ * the design flotation: where the hull block's design load, the weight its rig carries included, floats upright at rest
+ * as the hull law's rest attitude floats it.
  * Drag over the weight of the design load's rigid mass (its load condition as resolveLoad sums it, without the rig's
  * carried weight), against the Froude number on `length`: the hull law's drag is this ratio times its own load's rigid
  * weight, which at the design load is the method's drag exactly. The hull law reads it by straight lines between the
@@ -96,6 +97,19 @@ const HullBlockSchema = v.strictObject({
     ),
   ),
   blades: v.array(BladeSchema),
+  /**
+   * The load the design flotation floats (GLOSSARY: Design flotation), whose waterline the wave drag table records: a
+   * load condition of this ship, the sail sets bent on, whose rig's carried weight floats with it, and the water's
+   * density, kg/m^3.
+   */
+  designLoad: v.strictObject({
+    loadCondition: id,
+    sailSets: v.array(id),
+    density: v.pipe(
+      CitedValueSchema,
+      v.check((cited) => cited.value > 0, 'Expected a density greater than 0'),
+    ),
+  }),
   waveDrag: WaveDragTableSchema,
   /** m, body z of the plane the air does not cross under the sails: sim-rig's mirror height (ADR 0015). */
   deckHeight: finite,
@@ -240,6 +254,16 @@ const checkShip = (ship: ShipDefinition): void => {
       })
       if (off) fail(`${at}.rest`, `Expected the rest to place ${control.item} at its centre`)
     }
+  })
+
+  const { designLoad } = ship.hull
+  if (!Object.hasOwn(ship.loadConditions, designLoad.loadCondition)) {
+    fail('hull.designLoad.loadCondition', `Expected a load condition of this ship, got ${designLoad.loadCondition}`)
+  }
+  designLoad.sailSets.forEach((set, i) => {
+    const at = `hull.designLoad.sailSets.${String(i)}`
+    if (!Object.hasOwn(ship.rig.sailSets, set)) fail(at, `Expected a sail set of this ship, got ${set}`)
+    if (designLoad.sailSets.indexOf(set) < i) fail(at, `Expected each sail set once, got ${set} again`)
   })
 
   // Each sail set composes with the base alone, so any choice of them does, and a part fixed to the hull is in the base,

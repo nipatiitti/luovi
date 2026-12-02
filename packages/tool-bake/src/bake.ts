@@ -167,6 +167,7 @@ export const bakeShip = (id: string, input: unknown, constants: BakeConstants): 
     hull: {
       stations,
       blades,
+      designLoad: { loadCondition, sailSets, density },
       waveDrag: waveDrag.table,
       deckHeight,
     },

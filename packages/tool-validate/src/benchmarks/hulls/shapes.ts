@@ -27,6 +27,16 @@ const zeroWaveDrag = (length: number, src: string): HullBlock['waveDrag'] => ({
   src,
 })
 
+/**
+ * The design load a tank article's hull block names: none floats it, it is towed captive at its drawn waterline, so the
+ * load condition is the tank's own word for that and the density only completes the record.
+ */
+const TOWED: HullBlock['designLoad'] = {
+  loadCondition: 'towed',
+  sailSets: [],
+  density: { value: 1000, src: 'Estimate: the article is towed at its drawn waterline, body z 0, whatever it weighs' },
+}
+
 /** A unit mass at the origin with unit radii of gyration: a captive article's forces do not depend on it. */
 const UNIT_LOAD: MassProperties = {
   mass: 1,
@@ -42,6 +52,7 @@ const prism = (outline: HullStation['outline'], length: number, top: number, wav
       { x: -length / 2, outline },
     ],
     blades: [],
+    designLoad: TOWED,
     waveDrag: zeroWaveDrag(length, waveSrc),
     deckHeight: top,
   },
@@ -140,6 +151,7 @@ export const fin = (aspectRatio: number, meanChord: number): Fin => {
     block: {
       stations,
       blades: [{ id: 'fin', lowerEdge, halfThickness, edgeRadius: FIN_EDGE_RADIUS * 2 * halfThickness }],
+      designLoad: TOWED,
       waveDrag: zeroWaveDrag(
         root,
         "Zero at every speed: the table is the canoe body's alone (ADR 0016), and this article's canoe body is a stub 4 mm wide and 2 mm deep that truly displaces nothing and makes no waves. The fin's own waves are outside the table, as every blade's are.",
@@ -247,6 +259,7 @@ export const kvlcc2Like = (): TankArticle => {
     block: {
       stations,
       blades: [],
+      designLoad: TOWED,
       waveDrag: zeroWaveDrag(
         length,
         "Not computed: this article is towed captive upright and only its side force and yaw moment are read. Wave drag enters neither: the yaw moment takes it only through the immersed volume's lateral centre, which an upright symmetric hull holds on the centreplane.",

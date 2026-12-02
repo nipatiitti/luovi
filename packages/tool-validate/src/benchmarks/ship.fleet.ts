@@ -7,8 +7,6 @@ import { abs, max, PI, sqrt } from '@luovi/core/math'
 import { balticWater, ships } from '@luovi/data'
 import { readShipBody, type WorldShip } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { type DesignLoad, designLoadOf } from './design-load.ts'
-import { defaultConstants } from './hull-rigs.ts'
 
 const DEGREE = PI / 180
 const fleet: readonly ShipDefinition[] = Object.values(ships)
@@ -20,11 +18,12 @@ const SETTLED = 5
 const DEPTH = 60
 
 /**
- * Flat water of the design load's density, still air, the ship alone at the origin heading east with the sail sets of
- * her design load. A tuning sets the lengths the rig's lines hang at, which at rest in still air move nothing the gates
- * read, so the first of hers is taken, and a ship with none names none.
+ * Flat water of the design load's density, still air, the ship alone at the origin heading east in the load condition
+ * and with the sail sets her hull block names for her design load. A tuning sets the lengths the rig's lines hang at,
+ * which at rest in still air move nothing the gates read, so the first of hers is taken, and a ship with none names none.
  */
-const atDesignLoad = (ship: ShipDefinition, design: DesignLoad) => {
+const atDesignLoad = (ship: ShipDefinition) => {
+  const design = ship.hull.designLoad
   const [tuning] = Object.keys(ship.tunings)
   return {
     version: 2,
@@ -33,7 +32,7 @@ const atDesignLoad = (ship: ShipDefinition, design: DesignLoad) => {
       wind: { vector10m: [0, 0] },
       depth: DEPTH,
       water: {
-        density: { value: design.density, src: `${ship.id}'s design density, as her bake recorded it` },
+        density: design.density,
         kinematicViscosity: balticWater.kinematicViscosity,
       },
     },
@@ -57,8 +56,8 @@ const waterlineAtOrigin = (harness: Harness, ship: WorldShip): number => {
 
 const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measurement): void => {
   const { id } = ship
-  const design = designLoadOf(ship, defaultConstants(harness))
-  harness.load(atDesignLoad(ship, design))
+  const design = ship.hull.designLoad
+  harness.load(atDesignLoad(ship))
   const loaded = harness.ships[0]
   if (loaded === undefined) throw new Error('the scenario loaded no ship')
   const { flotation } = ship.hull.waveDrag
@@ -102,7 +101,7 @@ const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measur
     [`${id}.mass.rigid`]: report.mass.mass,
     [`${id}.mass.rigCarried`]: report.rig.mass,
     [`${id}.checkCount`]: checks.length,
-    // Where the world starts her: the rest of her rigid body alone, before the rig's weight settles her.
+    // Where the world starts her: her rest with the rig's carried weight on her, before the rig settles.
     [`${id}.start.waterlineAtOrigin`]: report.waterline.z - flotation.z,
     [`${id}.start.trimDegrees`]: (report.waterline.trim - flotation.trim) / DEGREE,
   })
