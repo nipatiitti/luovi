@@ -216,10 +216,10 @@ const measure = (harness: Harness): Measurement => {
 const gates: readonly Gate[] = [
   // Her flotation over the last 10 s of the rest against the class model's certificate condition, 47 mm below the
   // construction waterline at station 5 and 0.66 degrees bow up (hboatReference.certificate). The known differences:
-  // the bake's flotation of the same lines lies 0.07 degrees further bow up than the class model's at the sailing load
-  // (its loft, not its sums), the hull law's rest another 0.03 degrees and 0.7 mm (ADR 0016, Limits), and this load
-  // carries the 9.6 kg of sails and sheets the class model's certificate weight leaves out, 1.3 mm at 7.3 kg/mm. So
-  // 3 mm and 0.15 degrees.
+  // the lines as lofted float 0.07 degrees further bow up than the class model's at the sailing load (the loft, not the
+  // sums), the hull law's section tables float them 0.9 mm higher than an exact integration of the same lines (their
+  // interpolation between water levels), and this load carries the 9.6 kg of sails and sheets the class model's
+  // certificate weight leaves out, 1.3 mm at 7.3 kg/mm. So 3 mm and 0.15 degrees.
   {
     id: 'waterlineAtOrigin',
     unit: 'm',
@@ -236,14 +236,11 @@ const gates: readonly Gate[] = [
   },
   // Each the largest change from her start over the 30 s, bounded by what nobody aboard would see: a centimetre of
   // drift, five hundredths of a degree of heel and of trim (3.5 mm at her ends) and 5 mm of sinkage. She starts at the
-  // hull law's rest of her rigid body alone, since restAttitude takes no outside load, and the rig's 15 kg settle her by
-  // their share, 2.2 mm and 0.02 degrees bow down (logged as rest.settled*), with a swing as she takes them up and the
-  // boom and cloth drop onto their sheets from where the definition draws them. That settle is ADR 0010's "no settle
-  // transient" broken: it moves her trim 0.0502 degrees today, so the trim bound stands at a tenth of a degree until the
-  // rest attitude carries the rig's weight and returns to 0.05 then (ADR 0016, Limits, the open item).
+  // hull law's rest of her rigid body with the rig's 15 kg on it (ADR 0010: no settle transient), so what moves her is
+  // the boom and cloth dropping onto their sheets from where the definition draws them (logged as rest.settled*).
   { id: 'drift', unit: 'm', kind: 'band', min: 0, max: 0.01 },
   { id: 'heel', unit: 'deg', kind: 'band', min: 0, max: 0.05 },
-  { id: 'trimChange', unit: 'deg', kind: 'band', min: 0, max: 0.1 },
+  { id: 'trimChange', unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: 'sinkage', unit: 'm', kind: 'band', min: 0, max: 0.005 },
   // kg: the rig's weight on the hull over the last 10 s of the rest, over g, and the rigid body's mass, less everything
   // aboard as the definition counts it; exact to 10 g, where the sails settling on their sheets leave the rig's pull.

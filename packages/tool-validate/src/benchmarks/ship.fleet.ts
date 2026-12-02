@@ -121,16 +121,17 @@ const measure = (harness: Harness): Measurement => {
 }
 
 const shipGates = (id: string): Gate[] => [
-  // Her flotation over the last 5 s against the one the bake solved for her wave drag table. The bake's hydrostatics and
-  // the hull law's buoyancy are two solves of one balance, the law's lever placing each section's buoyancy at its
-  // station rather than at its immersed centroid (ADR 0016, Limits): on the H-boat 0.7 mm and 0.03 degrees apart. So
-  // 1.5 mm and 0.05 degrees.
-  { id: `${id}.waterlineAtOrigin`, unit: 'm', kind: 'band', min: -0.0015, max: 0.0015 },
-  { id: `${id}.trim`, unit: 'deg', kind: 'band', min: -0.05, max: 0.05 },
+  // Her flotation over the last 5 s against the one the bake solved for her wave drag table. The bake solves it with
+  // the world's own rest solve on the same section geometry, her rig's carried weight on it, so a ship whose rig
+  // carries nothing rests there to rounding (1e-16 m). What is left is the rig settling from where the definition draws
+  // it: the boom and cloth drop onto their sheets and move the carried weight's centre, on the H-boat by 3 micrometres
+  // and 0.0004 degrees of her flotation. So a tenth of a millimetre and five thousandths of a degree.
+  { id: `${id}.waterlineAtOrigin`, unit: 'm', kind: 'band', min: -0.0001, max: 0.0001 },
+  { id: `${id}.trim`, unit: 'deg', kind: 'band', min: -0.005, max: 0.005 },
   // Each the largest change from her start over the 20 s, bounded by what nobody aboard would see: a centimetre of
-  // drift, five hundredths of a degree of heel or of trim and 5 mm of sinkage. A ship whose rig carries weight starts at
-  // the rest of her rigid body and settles by the rig's share (ADR 0016, Limits): the H-boat's 15 kg, 2.8 mm and 0.01
-  // degrees from her start, are most of what she moves.
+  // drift, five hundredths of a degree of heel or of trim and 5 mm of sinkage. She starts at rest with her rig's weight
+  // on her, so only the rig's settle from its drawn pose moves her: the H-boat swings 0.03 degrees in trim and 0.15 mm
+  // as her boom and cloth drop onto their sheets.
   { id: `${id}.drift`, unit: 'm', kind: 'band', min: 0, max: 0.01 },
   { id: `${id}.heel`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: `${id}.trimChange`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },
