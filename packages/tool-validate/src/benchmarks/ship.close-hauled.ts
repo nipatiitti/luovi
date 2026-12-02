@@ -417,8 +417,9 @@ const gates: readonly Gate[] = [
   { id: 'helm-4-full', unit: 'deg', kind: 'band', min: -1, max: 2 },
   { id: 'helm-rise', unit: 'deg', kind: 'band', min: 0, max: 90 },
   // Best speed made good to windward over the rating's (hboatReference.ratingPolarNonSpinnaker, the same as the club
-  // polar to windward). 5% under it is the polar benchmark definition's tolerance (#19: wider than ORC's own drift of
-  // 3.7% across VPP versions); over it the band is wider, 15%, because the rating carries added resistance in waves of a
+  // polar to windward), with heading, trim and crew searched as the rating optimises its own (searchBeat), so best is
+  // compared with best. 5% under it is the polar benchmark definition's tolerance (#19: wider than ORC's own drift of
+  // 3.7% across VPP versions), kept because with the search she is inside it at both winds; over it the band is wider, 15%, because the rating carries added resistance in waves of a
   // size not found (ratingConditions.sea) and 92 kg more displacement, and flat water is faster.
   { id: 'vmg-8kn', unit: '1', kind: 'band', min: 0.95, max: 1.15 },
   { id: 'vmg-16kn', unit: '1', kind: 'band', min: 0.95, max: 1.15 },
