@@ -25,6 +25,8 @@ export interface RenderShipSettings {
   readonly lineDiameter: number
   /** Facets round a spar or a line. */
   readonly roundSides: number
+  /** Pieces each strip of a sail is drawn in across its chord, along the arc its section has. */
+  readonly sailSegments: number
   /** Samples along a blade's chord besides the corners of its lower edge, which its thickness form is drawn with. */
   readonly bladeSamples: number
 }
@@ -40,5 +42,6 @@ export const defaultRenderShipSettings: RenderShipSettings = {
   sailTranslucency: 0.35,
   lineDiameter: 0.01,
   roundSides: 12,
+  sailSegments: 8,
   bladeSamples: 24,
 }

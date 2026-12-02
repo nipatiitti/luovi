@@ -6,8 +6,8 @@ import { rigPlan, type RigPlan, writeRig } from './rig.ts'
 import { type Albedo, defaultRenderShipSettings, type RenderShipSettings } from './settings.ts'
 
 // Every ship of a loaded world, drawn from the definition the physics reads (ADR 0016) and from one published slot: her
-// rigid body read through sim-world's accessor, her helm's current value, and the derived buffer's rig nodes and strip
-// corners. render-ship may not import render-scene (both are renderers), so the frame's formats, the camera and
+// rigid body read through sim-world's accessor, her helm's current value, and the derived buffer's rig nodes, strip
+// corners, spar lines and strip sections. render-ship may not import render-scene (both are renderers), so the frame's formats, the camera and
 // atmosphere WGSL and their bind group layouts come in as arguments, as they do for the sea.
 
 /** What the scene renderer lends a layer: its device, target formats and the WGSL and layouts of its shared groups. */
@@ -244,7 +244,8 @@ export const createShipRenderer = (
       drawn = ships.map((ship) => {
         const hull = hullFor(ship.definition)
         const rig = composeRig(ship.definition.rig, ship.sailSets)
-        const plan = rigPlan(rig, ship.regions.derived.strips.length / 12, hull.meshes.turning, settings)
+        const { strips, spars } = ship.regions.derived
+        const plan = rigPlan(rig, strips.length / 12, spars.length, hull.meshes.turning, settings)
         const uniform = device.createBuffer({
           label: `${ship.regions.instance} ship`,
           size: 4 * SHIP_FLOATS,
@@ -295,12 +296,13 @@ export const createShipRenderer = (
         device.queue.writeBuffer(entry.uniform, 0, uniformData)
 
         const helm = entry.helm === undefined ? 0 : readControl(slot.state, ship, entry.helm).current
-        const { rigNodes, strips } = ship.regions.derived
+        const { rigNodes, strips, spars, sections } = ship.regions.derived
+        const read = (region: { readonly offset: number; readonly length: number }): Float64Array =>
+          slot.derived.subarray(region.offset, region.offset + region.length)
         writeRig(
           plan,
           helm,
-          slot.derived.subarray(rigNodes.offset, rigNodes.offset + rigNodes.length),
-          slot.derived.subarray(strips.offset, strips.offset + strips.length),
+          { nodes: read(rigNodes), strips: read(strips), spars: read(spars), sections: read(sections) },
           rigData,
         )
         device.queue.writeBuffer(entry.rigVertices, 0, rigData)

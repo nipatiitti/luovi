@@ -201,7 +201,7 @@ The flat array of doubles that is a simulation's complete integrator state at on
 _Avoid_: State vector, world state, sim state
 
 **Derived buffer**:
-The flat array the simulation fills each tick with what it computed from state and never feeds back, such as the hull's readout, the rig's loads, line tensions, rig node positions and strip corners. Renderers and benchmarks read it; nothing resumes from it.
+The flat array the simulation fills each tick with what it computed from state and never feeds back, such as the hull's readout, the rig's loads, line tensions, rig node positions, strip corners, spar lines and strip sections. Renderers and benchmarks read it; nothing resumes from it.
 _Avoid_: Telemetry, debug buffer, outputs
 
 **Input**:

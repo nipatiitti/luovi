@@ -115,10 +115,17 @@ export interface Rig {
   readonly weightNode: Int32Array
   readonly weightMass: Float64Array
 
-  /** What the wind sees of each spar. */
+  /** What the wind sees of each spar: its heel and its tip as the rig moves it, the bending tip on a spar that bends. */
   readonly sparHeel: Int32Array
   readonly sparTip: Int32Array
   readonly sparDiameter: Float64Array
+  /**
+   * The definition's tip node of each spar. On a spar that bends it stays where the definition puts it, as the place the
+   * bending tip is sprung to, and is not where the spar ends.
+   */
+  readonly sparEnd: Int32Array
+  /** The fraction of its length a bending spar is held at, NaN on a spar that does not bend. */
+  readonly sparSupport: Float64Array
 
   readonly airDensity: number
   readonly gravity: number
@@ -135,7 +142,7 @@ export interface Rig {
  * Deflection along a beam held at its heel and at `support`, per unit of deflection at its tip, for a load at the tip:
  * Euler-Bernoulli with both lengths as fractions of the whole. Below the support the beam bows the other way.
  */
-const beamShape = (at: number, support: number): number => {
+export const beamShape = (at: number, support: number): number => {
   const a = support
   const b = 1 - support
   if (at <= a) return (-at * (a * a - at * at)) / (2 * a * b)
@@ -345,6 +352,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
   const sparHeel: number[] = []
   const sparTip: number[] = []
   const sparDiameter: number[] = []
+  const sparEnd: number[] = []
+  const sparSupport: number[] = []
 
   for (const spar of definition.spars) {
     const user = `Spar ${spar.id}`
@@ -390,6 +399,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     sparHeel.push(heel)
     sparTip.push(spar.flex === undefined ? tip : sparPoint(spar.id, 1, user))
     sparDiameter.push(spar.diameter.value)
+    sparEnd.push(tip)
+    sparSupport.push(spar.flex === undefined ? Number.NaN : spar.flex.support)
   }
 
   const lineOffset: number[] = [0]
@@ -604,6 +615,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     sparHeel: Int32Array.from(sparHeel),
     sparTip: Int32Array.from(sparTip),
     sparDiameter: Float64Array.from(sparDiameter),
+    sparEnd: Int32Array.from(sparEnd),
+    sparSupport: Float64Array.from(sparSupport),
     airDensity,
     gravity,
     mirrorHeight,
