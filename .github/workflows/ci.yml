@@ -1,19 +1,75 @@
 name: ci
 
+# What runs when (ADR 0010, amendment of 2026-12-03). A pull request and a push to main get the answer a person waits
+# for: `pnpm check` and the quick benchmark tier, in one job. Everything slow runs where nobody waits: the full tier
+# nightly, the browser engines weekly, and the bake check and the engines also on a change to what they depend on.
 on:
-  push:
   pull_request:
-  # The full benchmark tier, nightly on main (ADR 0010).
+  push:
+    branches: [main]
   schedule:
     - cron: '0 2 * * *'
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+# A newer push to the same pull request or branch makes the older run's answer worthless.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.schedule || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: ${{ github.event.schedule == '0 2 * * *' }}
+  WEEKLY: ${{ github.event.schedule == '0 3 * * 1' }}
 
 jobs:
+  # Decides which of the slow jobs this run needs, so none of them starts a machine to find out it has nothing to do.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      bake: ${{ steps.decide.outputs.bake }}
+      engines: ${{ steps.decide.outputs.engines }}
+      full: ${{ steps.decide.outputs.full }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          touched() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
+          # Whether main has a commit younger than this many hours: a scheduled run on an unchanged main repeats the last one.
+          moved() { [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -lt $(( $1 * 3600 )) ] && echo true || echo false; }
+          bake=false engines=false full=false
+          case "$EVENT" in
+            pull_request | push)
+              changed=$(git diff --name-only "$BASE" HEAD)
+              # The bake reads the authored ship data through tool-bake; the engines differ only in what core's math and
+              # the lockfile's browser and toolchain versions decide.
+              bake=$(touched '^packages/(data|tool-bake)/')
+              engines=$(touched '^(packages/core/|pnpm-lock\.yaml$)')
+              ;;
+            schedule)
+              if [ "$NIGHTLY" = true ]; then full=$(moved 25); bake=$full; fi
+              if [ "$WEEKLY" = true ]; then engines=$(moved 169); fi
+              ;;
+            workflow_dispatch)
+              bake=true engines=true full=true
+              ;;
+          esac
+          printf 'bake=%s\nengines=%s\nfull=%s\n' "$bake" "$engines" "$full" | tee -a "$GITHUB_OUTPUT"
+
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # About two minutes on a healthy runner. A run that passes this has grown past what a person should wait for: move
+    # the slow benchmark to the full tier rather than raise the limit.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -22,26 +78,67 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm banned-characters
-      - run: pnpm format:check
-      - run: pnpm boundaries
-      - run: pnpm unused
-      # Every baked ship and the ships index must be what the bake writes from the authored sources (ADR 0009). One OS
-      # is enough: the bake runs on core's deterministic math, which gives the same bits on every engine and OS by
-      # contract, and the engine benchmarks of the validate job prove that math across engines on every push.
-      - if: matrix.os == 'ubuntu-latest'
-        run: pnpm bake:check
+      - run: pnpm check
+      - run: pnpm validate
 
-  # The quick tier in Node and in the three browser engines on every push and pull request, and with it the full tier
-  # on a push to main and nightly (ADR 0010). One OS is enough: the engines are compared with each other inside the
-  # run, and Playwright's Linux builds carry the same JavaScript engines as the macOS ones.
-  validate:
-    needs: check
+  # Every baked ship and the ships index must be what the bake writes from the authored sources (ADR 0009).
+  bake:
+    needs: changes
+    if: needs.changes.outputs.bake == 'true'
     runs-on: ubuntu-latest
-    env:
-      TIER: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--full' || '' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bake:check
+
+  # The full benchmark tier in Node.
+  full:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm validate --full
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validate-report-full
+          path: packages/tool-validate/report.json
+          if-no-files-found: ignore
+      # Nobody watches a scheduled run, so a failed one files itself.
+      - if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue create --title 'The nightly full benchmark tier failed' --label needs-triage --body "$RUN"
+
+  # The quick tier in Node, and its two engine benchmarks (the golden vectors and the whole boat's state hash) also in
+  # Chromium, WebKit and Firefox. One OS is enough: the engines are compared with each other inside the run, and
+  # Playwright's Linux builds carry the same JavaScript engines as the macOS ones.
+  engines:
+    needs: changes
+    if: needs.changes.outputs.engines == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -51,10 +148,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @luovi/tool-validate exec playwright install --with-deps chromium webkit firefox
-      - run: pnpm validate --engines $TIER
+      - run: pnpm validate --engines
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: validate-report
+          name: validate-report-engines
           path: packages/tool-validate/report.json
           if-no-files-found: ignore
+      - if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue create --title 'The weekly browser engines run failed' --label needs-triage --body "$RUN"
