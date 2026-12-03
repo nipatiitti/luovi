@@ -22,6 +22,8 @@ ES modules, arrow functions, destructuring, template literals. `unknown` only at
 
 A behaviour claim is proven by a benchmark in `tool-validate` with a numeric gate. A unit test of a function's intermediate value is a finding, except for `core` math against golden vectors and unit conversions. A benchmark reads `sim-world`'s public surface only: the state buffer, the derived buffer, the load report, the sea description.
 
+A gate holds a measured number, a closed-form identity, or a limit or an ordering that physics or the owner's marks give. A gate that holds another model's output, repeats a formula the code already implements, re-checks what `pnpm bake:check` holds, or has an end nothing could reach is a finding. A fact is proven once, at the lowest layer that can prove it: a new gate that repeats a lower layer's is a finding unless it tests the coupling between layers. The quick tier as a whole stays under a minute; a benchmark that does not fit is full tier (ADR 0010, amendment of 2026-12-03).
+
 ## No special cases for sailing states
 
 There is no "aback", "in irons", "luffing", "broaching" or "sternway" flag anywhere. A branch that makes a sailing behaviour appear is a finding against the force model, not a fix to keep; the model is corrected so the behaviour emerges.

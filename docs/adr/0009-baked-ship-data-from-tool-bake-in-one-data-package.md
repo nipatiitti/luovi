@@ -24,3 +24,7 @@ Decided with the ship definition contract, version 2, recorded in [ADR 0016](001
 - The baked form is the hull block's stations (the half outline per station, bow first) and blades, not section stacks for one triangulation in `core`: `sim-hull` prepares its section tables from the stations, and `render-ship` triangulates the same stations and blades for the picture.
 - The bake computes each ship's wave drag table by the slice method (ADR 0014) from its stations at the design flotation, where its design load floats upright at rest (ADR 0016), so no ship carries a curve hand-carried from elsewhere. It is still no cache: the table is contract content, as the stations are.
 - The rig is authored in the contract's own vocabulary and baked as it is, and so are its tunings: fixed line lengths and control rests. This replaces the consequence above that kept Loos gauge readings raw for the bake to convert: the rig has no shrouds for a gauge's tension to act on, so no reading is authored and no gauge chart is in the shared tables until it does (ADR 0015, Open).
+
+## Amendment, 2026-12-03: when CI re-bakes
+
+CI runs `pnpm bake:check` on a change to the `data` package or to `tool-bake`, and every night, in place of every push ([ADR 0010](0010-scenario-contract-and-tiered-benchmarks.md), amendment of 2026-12-03). A change elsewhere that moves a baked figure is caught the next night, and the repair is `pnpm bake`.

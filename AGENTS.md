@@ -10,7 +10,7 @@
 
 - Determinism is a contract: the same scenario and seed produce the same state buffer on every engine, so simulation math comes from `core`. GPU results never enter authoritative state. If a step cannot be made deterministic, it belongs in a `render-*` package.
 
-- Ship data is one `data` package, a directory per ship under `src/ships/<id>/` with `authored/` sources and a bake-written `baked.ts`, shared tables under `src/shared/`. Only `tool-bake` writes a baked file, CI re-bakes and fails on a diff, and nothing in the bake branches on a ship id: a ship that needs different bake behaviour gets a new authored field with a default. See `docs/adr/0009`.
+- Ship data is one `data` package, a directory per ship under `src/ships/<id>/` with `authored/` sources and a bake-written `baked.ts`, shared tables under `src/shared/`. Only `tool-bake` writes a baked file, CI re-bakes on a change to ship data or the bake and every night and fails on a diff, and nothing in the bake branches on a ship id: a ship that needs different bake behaviour gets a new authored field with a default. See `docs/adr/0009`.
 
 - The five contracts (ship definition, ship state, ship controls, environment query, scenario) are versioned schemas. A breaking change bumps the version and ships a migration for existing scenarios and ship definitions.
 
