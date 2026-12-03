@@ -4,7 +4,7 @@
 // the reading of a decaying oscillation.
 
 import { resolveLoad, type ShipDefinition, TICKS_PER_SECOND } from '@luovi/core'
-import { abs, cos, exp, floor, log, max, min, PI, round, sin, sqrt, tan, TWO_PI } from '@luovi/core/math'
+import { cos, exp, floor, max, min, PI, round, sin, sqrt, TWO_PI } from '@luovi/core/math'
 import {
   type DelftReference,
   delftSysser6Reference,
@@ -25,18 +25,13 @@ import {
   READOUT_LENGTH,
   type RestAttitude,
   restAttitude,
-  SECTION,
-  SECTION_STRIDE,
   stepHull,
   towHull,
-  waterlineOf,
   type Wrench,
 } from '@luovi/sim-world'
 import type { Harness } from '../harness/types.ts'
 
 export const DEGREE = PI / 180
-/** m/s. */
-export const KNOT = 1852 / 3600
 
 /**
  * Hull steps per tick. Slice B's checks of the law ran at a quarter tick and moved the side force by 1.3 percent and the
@@ -298,61 +293,12 @@ export const freeRun = (hull: PreparedHull, state: Float64Array, setting: RunSet
 export const atRest = (hull: PreparedHull, constants: EnvironmentQuery['constants']): Float64Array =>
   createHullState(hull, startAt(restAttitude(hull, constants)))
 
-export interface Decay {
-  /** s. */
-  readonly period: number
-  /** Share of critical damping. */
-  readonly damping: number
-}
-
-/**
- * The period and damping of a free decay about `mean` from its first half cycle: the release `displacement` at time 0
- * and the first extreme of the other sign, half a period later, whose ratio is exp(pi zeta / sqrt(1 - zeta^2)). The
- * first half cycle is what a decay test reads before the modes it couples to (heave to pitch) beat against it.
- */
-export const decayOf = (
-  times: readonly number[],
-  values: readonly number[],
-  mean: number,
-  displacement: number,
-): Decay => {
-  for (let i = 1; i < values.length - 1; i += 1) {
-    const x = (values[i] ?? 0) - mean
-    const deeper = abs(x) > abs((values[i - 1] ?? 0) - mean) && abs(x) >= abs((values[i + 1] ?? 0) - mean)
-    if (x * displacement < 0 && deeper) {
-      const delta = log(abs(displacement / x))
-      return { period: 2 * (times[i] ?? 0), damping: delta / sqrt(PI * PI + delta * delta) }
-    }
-  }
-  throw new Error('the decay never swung past its mean')
-}
-
-/**
- * m^2, the immersed profile: the area of the hull, keel and rudder below the waterline seen from the side, from each
- * prepared section's deepest point upright at an upright attitude.
- */
-export const profileArea = (hull: PreparedHull, attitude: RestAttitude): number => {
-  const { sections } = hull
-  const n = sections.stationCount
-  // The surface's height above each station's datum point, measured upright as the law measures it.
-  const { z, trim } = waterlineOf(hull, attitude)
-  const level = Float64Array.from(sections.x, (x) => (z + x * tan(trim)) * cos(trim))
-  const out = new Float64Array(n * SECTION_STRIDE)
-  sections.sample(new Float64Array(n), level, out)
-  let area = 0
-  for (let i = 1; i < n; i += 1) {
-    const depth = (out[i * SECTION_STRIDE + SECTION.depth] ?? 0) + (out[(i - 1) * SECTION_STRIDE + SECTION.depth] ?? 0)
-    area += 0.5 * depth * sections.spacing
-  }
-  return area
-}
-
 /** N, the water's sideways force on the whole hull, keel and rudder, to port in the levelled axes. */
 export const sideOf = (readout: Float64Array): number =>
   (readout[READOUT.hullSide] ?? 0) + (readout[READOUT.rudderSide] ?? 0)
 
 /** N, the water's whole force along the hull, ahead: the slices' surge less friction and wave-making drag. */
-export const surgeOf = (readout: Float64Array): number =>
+const surgeOf = (readout: Float64Array): number =>
   (readout[READOUT.sliceSurge] ?? 0) - (readout[READOUT.friction] ?? 0) - (readout[READOUT.waveDrag] ?? 0)
 
 export interface TrackForces {

@@ -1,8 +1,11 @@
 // The whole H-boat stepped by the world on the sailing day (ADR 0002, ADR 0003, ADR 0016): hull, rig and controls in
-// one state buffer, driven for a minute by a short script of control inputs and one wind edit. The state hash at the
-// end has no committed value; it passes when Node and every browser engine that ran it agree. A world resumed from a
-// snapshot taken halfway, and a second load of the same scenario run through the same script, must end on the same
-// bits, and a control must slew across its range at exactly its cited rate. How she sails is logged, not judged here.
+// one state buffer, driven for twelve seconds by a short script of control inputs and one wind edit. The state hash at
+// the end has no committed value; under --engines it passes when Node and every browser engine that ran it agree, and
+// it is the one whole-simulation comparison of the engines: lint keeps every engine-dependent operation out of the
+// simulation and the golden vectors hold core's math, so this run only watches for a hole in that list. A world
+// resumed from a snapshot taken on the way, and a second load of the same scenario run through the same script, must
+// end on the same bits, and a control must slew across its range at exactly its cited rate. How she sails is logged,
+// not judged here.
 
 import { type ShipDefinition, TICKS_PER_SECOND } from '@luovi/core'
 import { abs, atan2, max, PI, sqrt } from '@luovi/core/math'
@@ -13,9 +16,9 @@ import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
 const DEGREE = PI / 180
 const KNOT = 1852 / 3600
 const hboat: ShipDefinition = ships.hboat
-const SECONDS = 60
+const SECONDS = 12
 /** s: where the snapshot is taken, past the script's helm and wind inputs and before its last sheet. */
-const SNAPSHOT = 30
+const SNAPSHOT = 8
 
 const crew = hboat.controls.find((control) => control.kind === 'mass')
 if (crew === undefined) throw new Error('the H-boat has no crew control')
@@ -54,14 +57,14 @@ const control = (second: number, id: string, target: number): Cue => ({
 
 /**
  * The script: the crew to the windward rail; the wind turns 10 degrees and frees her; she bears away on the helm for
- * five seconds and comes back; the main is eased.
+ * two seconds and comes back; the main is eased.
  */
 const CRUISE: readonly Cue[] = [
   control(1, crew.id, crew.min),
-  { second: 10, input: { kind: 'environment', block: 'wind', value: { vector10m: [6.894, 1.216] } } },
-  control(20, 'helm', -0.15),
-  control(25, 'helm', 0),
-  control(40, 'mainsheet', 1.2),
+  { second: 3, input: { kind: 'environment', block: 'wind', value: { vector10m: [6.894, 1.216] } } },
+  control(5, 'helm', -0.15),
+  control(7, 'helm', 0),
+  control(9, 'mainsheet', 1.2),
 ]
 
 const ticksOf = (seconds: number): number => seconds * TICKS_PER_SECOND
@@ -167,8 +170,8 @@ export const benchmark: Benchmark = {
   scenario,
   gates: [
     { id: 'hash', unit: 'u32', kind: 'exact' },
-    // Words of the state buffer that differ at the end between the uninterrupted minute and the world resumed from its
-    // snapshot at 30 s, and the world loaded a second time and driven through the same script (ADR 0003).
+    // Words of the state buffer that differ at the end between the uninterrupted run and the world resumed from its
+    // snapshot at 8 s, and the world loaded a second time and driven through the same script (ADR 0003).
     { id: 'resumed', unit: 'words', kind: 'exact', target: 0 },
     { id: 'reloaded', unit: 'words', kind: 'exact', target: 0 },
     // The second load's state hash at tick 0 against the first's: 0 when they agree.

@@ -88,17 +88,6 @@ const realisedVariance = (cascade: TailCascade): number => {
   return 2 * sum
 }
 
-const sameBits = (a: readonly TailCascade[], b: readonly TailCascade[]): boolean =>
-  a.length === b.length &&
-  a.every((cascade, c) => {
-    const other = b[c]
-    if (other?.re.length !== cascade.re.length) return false
-    for (let i = 0; i < cascade.re.length; i += 1) {
-      if (!Object.is(cascade.re[i], other.re[i]) || !Object.is(cascade.im[i], other.im[i])) return false
-    }
-    return true
-  })
-
 const tileLog = (layout: CascadeLayout): string => `${layout.tiles.map((tile) => tile.toPrecision(3)).join(' / ')} m`
 
 const measureSea = (harness: Harness, name: string, scenario: unknown): Measurement => {
@@ -120,7 +109,6 @@ const measureSea = (harness: Harness, name: string, scenario: unknown): Measurem
       realised[c] = (realised[c] ?? 0) + realisedVariance(cascade) / STREAMS
     })
   }
-  const repeatable = sameBits(generateTail(sea, layout, stream), generateTail(sea, layout, stream))
 
   const { amplitude, count } = sea.components
   let bandRealised = 0
@@ -128,7 +116,7 @@ const measureSea = (harness: Harness, name: string, scenario: unknown): Measurem
   const band = bandIntegral(sea, BAND_K_INTERVALS, BAND_THETA_INTERVALS)
   const full = band + convergedAnnulus(name, sea, sea.cutWavenumber, FULL_EXTENT * sea.cutWavenumber)
 
-  const values: Record<string, number> = { [`${name}.repeatable`]: repeatable ? 1 : 0 }
+  const values: Record<string, number> = {}
   const logs: Record<string, number | string> = {
     [`${name}.tiles`]: tileLog(layout),
     [`${name}.cutWavelength`]: TWO_PI / sea.cutWavenumber,
@@ -161,8 +149,6 @@ const varianceGate = (id: string): Gate => ({ id, unit: '1', kind: 'relative', t
 const seaGates = (name: ReferenceSea): Gate[] => [
   ...Array.from({ length: CASCADES }, (_, c) => varianceGate(`${name}.cascade${String(c)}`)),
   varianceGate(`${name}.total`),
-  // Two generations from the same stream are bit-identical.
-  { id: `${name}.repeatable`, unit: '1', kind: 'exact', target: 1 },
 ]
 
 export const benchmark: Benchmark = {

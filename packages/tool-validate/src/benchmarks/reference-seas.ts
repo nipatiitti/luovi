@@ -23,10 +23,9 @@ export const measureEachSea = (
   return measurement
 }
 
-// The spec's sample: 64 by 64 cell centres over a 2 km square, for one minute of ticks.
+// The spec's sample: 64 by 64 cell centres over a 2 km square.
 const GRID_SIDE = 64
 const GRID_SPAN = 2000
-export const GRID_TICKS = 3600
 
 /** The grid's cell centres as query points (x, y, z), every one at height `z`. */
 export const gridPoints = (z: number): Float64Array => {

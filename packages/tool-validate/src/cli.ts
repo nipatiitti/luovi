@@ -109,8 +109,9 @@ const main = async (): Promise<number> => {
   const judge = (benchmark: Benchmark, runs: Run[]): Report['benchmarks'][number]['gates'] =>
     benchmark.gates.map((gate) => {
       const results = judgeGate(gate, runs)
-      if (gate.kind === 'exact' && gate.target === undefined && runs.length === 1) {
-        // Agreement with itself is all a single engine can show; say so rather than let the PASS read as a comparison.
+      const uncompared = gate.kind === 'exact' && gate.target === undefined && runs.length === 1
+      if (uncompared) {
+        // Agreement with itself is all a single engine can show; say so rather than let a PASS read as a comparison.
         const note = `only ${results[0]?.engine ?? 'one engine'} ran it, so no engines were compared`
         for (const run of runs) run.logs[`${gate.id}.agreement`] = note
         notes.push(`${benchmark.id} ${gate.id}: ${note}`)
@@ -123,7 +124,7 @@ const main = async (): Promise<number> => {
           formatMeasured(gate, r.measured),
           formatTarget(gate),
           gate.unit,
-          r.pass ? 'PASS' : 'FAIL',
+          r.pass ? (uncompared ? 'not compared' : 'PASS') : 'FAIL',
         ])
       }
       return { ...gate, results, pass: results.every((r) => r.pass) }

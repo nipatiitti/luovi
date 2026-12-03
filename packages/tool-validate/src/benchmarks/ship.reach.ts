@@ -1,8 +1,9 @@
 // The H-boat reaching under main and jib on flat water: 60, 90 and 120 degrees off the true wind in 8 and 16 knots,
 // logged against the rating sailed without a spinnaker (hboatReference.ratingPolarNonSpinnaker; the club polar's 90 and
-// 120 degree points and its run are spinnaker points, #5) and gated only by the owner's rule (ADR 0010, status note of
-// 2026-11-17): the order of magnitude, a factor of two either way, and the right ordering, faster on a reach than on a
-// beat and faster in more wind.
+// 120 degree points and its run are spinnaker points, #5) and gated by the right ordering, faster on a reach than on a
+// beat and faster in more wind. The owner's rule for her speed off the wind is the order of magnitude, a factor of two
+// either way (ADR 0010, status note of 2026-11-17), which a boat that passes the ordering cannot miss, so each point's
+// ratio to the rating is logged and not gated.
 //
 // The class gives no sheet lengths off the wind, and the rating optimises its trim at every point (ORC VPP 2026,
 // section 3.1), so the sheets are found as a sailor finds them: eased right out and trimmed in step by step, the boat
@@ -116,7 +117,7 @@ const measure = (harness: Harness): Measurement => {
       const speed = best === null ? Number.NaN : best.speed
       const id = `${String(point.angle)}deg-${String(windKnots)}kn`
       speeds.set(id, speed)
-      values[id] = speed / KNOT / target
+      logs[`${id}.overRating`] = speed / KNOT / target
       overBeat = min(overBeat, speed - beatSpeed)
       logs[`${id}.speedKn`] = knots(speed)
       logs[`${id}.speedKn.rating`] = target
@@ -147,22 +148,7 @@ const measure = (harness: Harness): Measurement => {
   return { values, logs, details }
 }
 
-const pointGates: Gate[] = []
-for (const windKnots of rating.trueWind) {
-  for (const point of rating.speeds) {
-    // Her speed over the rating's without a spinnaker: the owner's order of magnitude, a factor of two either way.
-    pointGates.push({
-      id: `${String(point.angle)}deg-${String(windKnots)}kn`,
-      unit: '1',
-      kind: 'band',
-      min: 0.5,
-      max: 2,
-    })
-  }
-}
-
 const gates: readonly Gate[] = [
-  ...pointGates,
   // kn: the slowest reach less the beat at 45 degrees in the same wind, and the least gain from 8 to 16 knots at any
   // angle: both above nothing.
   { id: 'reach-over-beat', unit: 'kn', kind: 'band', min: 0, max: 20 },

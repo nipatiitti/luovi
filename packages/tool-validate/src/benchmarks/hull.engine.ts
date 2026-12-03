@@ -1,8 +1,8 @@
-// Cross-engine determinism and step dependence of the hull (ADR 0002, ADR 0014): the H-boat free running through a
-// scripted minute on a reference sea. The hash of the final state has no committed value; it passes when Node and every
-// browser engine that ran it agree. The same script at a whole tick and at a quarter of one must end alike, in speed,
-// heading and place, and the slices' fore-and-aft force must reach the same size at both steps: a force whose size
-// follows the step moves the boat by an amount that does too, which one end-state speed can miss.
+// Step dependence of the hull (ADR 0014): the H-boat free running through a scripted minute on a reference sea. The
+// same script at a whole tick and at a quarter of one must end alike, in speed, heading and place, and the slices'
+// fore-and-aft force must reach the same size at both steps: a force whose size follows the step moves the boat by an
+// amount that does too, which one end-state speed can miss. The engines are compared on the whole boat, in
+// ship.engine.
 //
 // The script is sensitive by design: after the turn she backs down beam-on to the sea and drifts near zero speed, where
 // nothing steers her and the sea sets her heading, so a small difference at the end of the turn grows. On the sailing
@@ -18,7 +18,6 @@ import {
   BODY,
   createHull,
   createHullState,
-  hashState,
   type PreparedHull,
   READOUT,
   restAttitude,
@@ -168,7 +167,6 @@ const measure = (harness: Harness): Measurement => {
   const lightRollAgreement = agreement(lightRoll)
   return {
     values: {
-      hash: hashState(whole.state),
       ...agreement(sailing),
       surgePeak: quarter.tickSurgePeak / whole.tickSurgePeak,
       weighedSpeed: weighedAgreement.speed,
@@ -179,7 +177,6 @@ const measure = (harness: Harness): Measurement => {
       lightRollPlace: lightRollAgreement.place,
     },
     logs: {
-      quarterTickHash: hashState(quarter.state),
       endSpeed: whole.endSpeed,
       endSpeedQuarterTick: quarter.endSpeed,
       finalSpeed: speedOf(whole.state),
@@ -206,12 +203,10 @@ const measure = (harness: Harness): Measurement => {
 export const benchmark: Benchmark = {
   id: 'hull.engine',
   step: 2,
-  tier: 'quick',
-  engines: true,
+  tier: 'full',
   // The sailing-day sea: waves the boat feels without being thrown about.
   scenario: referenceSeas.sailingDay,
   gates: [
-    { id: 'hash', unit: 'u32', kind: 'exact' },
     // A whole tick over a quarter tick at the end of the minute, the speed as its mean over the last ten seconds: the
     // step is a numerical setting, so the motion it computes must not depend on it by more than 5 percent.
     { id: 'speed', unit: '1', kind: 'relative', target: 1, tolerance: 0.05 },

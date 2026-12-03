@@ -6,7 +6,13 @@
 import { abs, PI, sqrt, TWO_PI } from '@luovi/core/math'
 import { type SeaDescription, waveSpectrum } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { GRID_TICKS, gridPoints, measureEachSea, REFERENCE_SEA_NAMES, type ReferenceSea } from './reference-seas.ts'
+import { gridPoints, measureEachSea, REFERENCE_SEA_NAMES, type ReferenceSea } from './reference-seas.ts'
+
+// One minute of sea, sampled every 100 ticks. A wave whose period is seconds has barely moved in a sixtieth of one, so
+// neighbouring ticks repeat the same sample; the 4096 grid points of each snapshot carry the average, and the snapshots
+// spread it over the minute.
+const SAMPLED_TICKS = 3600
+const TICKS_BETWEEN_SAMPLES = 100
 
 // The polar trapezoid for m0_band: the k step resolves the JONSWAP peak (width about 0.14 k_p for sigma 0.07, since
 // omega goes as sqrt k) with a hundred points at a cut ratio of 3, and the spreading is smooth and periodic in theta,
@@ -53,8 +59,9 @@ const measureSea = (harness: Harness, name: string, scenario: unknown, points: F
   // Summed per tick, then across ticks, so no partial sum mixes magnitudes far apart.
   let sum = 0
   let sumSquares = 0
-  for (let t = 0; t < GRID_TICKS; t += 1) {
-    harness.step(1)
+  const snapshots = SAMPLED_TICKS / TICKS_BETWEEN_SAMPLES
+  for (let t = 0; t < snapshots; t += 1) {
+    harness.step(TICKS_BETWEEN_SAMPLES)
     harness.environment.water(harness.tick, points, out)
     let tickSum = 0
     let tickSquares = 0
@@ -66,7 +73,7 @@ const measureSea = (harness: Harness, name: string, scenario: unknown, points: F
     sum += tickSum
     sumSquares += tickSquares
   }
-  const samples = count * GRID_TICKS
+  const samples = count * snapshots
   const mean = sum / samples
   // About the sample mean: the choppy surface at fixed world points sits below the mean level by about lambda sum k A^2 / 2.
   const variance = sumSquares / samples - mean * mean
@@ -110,7 +117,12 @@ const measure = (harness: Harness): Measurement => {
   // At the mean level.
   const points = gridPoints(0)
   return measureEachSea(
-    { researchMicrosecondsPer200Points: RESEARCH_MICROSECONDS, gridPoints: points.length / 3, ticks: GRID_TICKS },
+    {
+      researchMicrosecondsPer200Points: RESEARCH_MICROSECONDS,
+      gridPoints: points.length / 3,
+      ticks: SAMPLED_TICKS,
+      ticksBetweenSamples: TICKS_BETWEEN_SAMPLES,
+    },
     (name, scenario) => measureSea(harness, name, scenario, points),
   )
 }
@@ -126,7 +138,7 @@ const hsGate = (name: ReferenceSea): Gate => ({
 export const benchmark: Benchmark = {
   id: 'ocean.band-hs',
   step: 1,
-  tier: 'quick',
+  tier: 'full',
   // Each sea is loaded in turn by measure.
   scenario: null,
   gates: REFERENCE_SEA_NAMES.map(hsGate),
