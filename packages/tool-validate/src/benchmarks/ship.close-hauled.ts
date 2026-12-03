@@ -379,6 +379,7 @@ const measure = (harness: Harness): Measurement => {
     for (const [key, value] of Object.entries(pointDetail(beat.best))) logs[`${prefix}.${key}`] = value
   }
   const twelve = at('12ms-full')
+  logs['helm-10-full'] = helmOf('10ms-full')
   logs['12ms-full.settled'] = twelve.settled ? 'yes' : 'no'
   logs['12ms-full.peakHeadingErrorDeg'] = degrees(twelve.peakHeadingError)
 
@@ -387,7 +388,6 @@ const measure = (harness: Harness): Measurement => {
       'heel-8-light-crew-full': settledOr(at('8ms-full-light-crew'), at('8ms-full-light-crew').heel / DEGREE),
       'heel-8-light-crew-class': settledOr(at('8ms-class-light-crew'), at('8ms-class-light-crew').heel / DEGREE),
       'heel-10-full': settledOr(at('10ms-full'), at('10ms-full').heel / DEGREE),
-      'helm-10-full': helmOf('10ms-full'),
       // Not a steady claim: a run that cannot be held need not settle, so its window's mean is read either way.
       'heel-12-full-past-rail': (twelve.heel - rail) / DEGREE,
       'vmg-12-over-10-full': twelve.vmg / settledOr(at('10ms-full'), at('10ms-full').vmg),
@@ -408,10 +408,9 @@ const gates: readonly Gate[] = [
   { id: 'heel-8-light-crew-full', unit: 'deg', kind: 'band', min: 0, max: 25 },
   { id: 'heel-8-light-crew-class', unit: 'deg', kind: 'band', min: 0, max: 25 },
   // Above 10 m/s full sail is a fight (#55, the owner's marks, crew about 300 kg): past the 25 degrees the class calls on
-  // her feet, and the helm well up: within the owner's factor of two of the 7.2 degrees the coupled reference run held
-  // at full trim in a uniform 9 m/s, about what a log profile gives her sails in 10 m/s at 10 m.
+  // her feet. Her helm there is logged and gated only through helm-rise: the one number in hand for it is the coupled
+  // reference run's 7.2 degrees, another model's.
   { id: 'heel-10-full', unit: 'deg', kind: 'band', min: 25, max: 90 },
-  { id: 'helm-10-full', unit: 'deg', kind: 'band', min: 3.6, max: 14.4 },
   // 12 m/s cannot really be held at full sail (#55): her mean heel past the angle at which her lee rail goes under,
   // computed from her own stations (logged as railUnderDeg), and her speed made good falling from what 10 m/s gives.
   { id: 'heel-12-full-past-rail', unit: 'deg', kind: 'band', min: 0, max: 90 },

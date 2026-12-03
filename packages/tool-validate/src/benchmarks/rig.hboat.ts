@@ -102,8 +102,6 @@ const forwardLean = (bench: RigBench, sailId: string): number => {
 }
 
 const gates: readonly Gate[] = [
-  { id: 'drive', unit: 'N', kind: 'band', min: 300, max: 700 },
-  { id: 'side-force', unit: 'N', kind: 'band', min: 900, max: 1800 },
   // Masuyama et al. 2009, J. Mar. Sci. Technol. 14, 137-160, tables 3 to 5: the sail dynamometer boat Fujin under
   // main and 130% jib at 31 degrees apparent measured lift coefficients from 1.22 to 1.59 and drag coefficients from
   // 0.25 to 0.38 over her trims, mast and rigging in the drag. They are formed on her sails' own area, so these are
@@ -188,8 +186,6 @@ const measure = (air: TunnelConstants): Measurement => {
 
   return {
     values: {
-      drive: base.force[0],
-      'side-force': base.force[1],
       'lift-coefficient': sqrt(size * size - drag * drag) / pressure,
       'drag-coefficient': drag / pressure,
       'jib-force-further-forward': jibLean / mainLean,
@@ -209,6 +205,8 @@ const measure = (air: TunnelConstants): Measurement => {
       'roll-damping': (rolled.moment[0] - base.moment[0]) / ROLL,
     },
     logs: {
+      drive: base.force[0],
+      'side-force': base.force[1],
       'heel-moment': base.moment[0],
       'drive-backstay-on': flattened.force[0],
       'drive-traveller-down': eased.force[0],

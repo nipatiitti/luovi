@@ -50,23 +50,16 @@ const measure = (harness: Harness): Measurement => {
   const weighedMass = resolveLoad(ships.hboat, rightingArms.loadCondition).mass
   const weight = weighedMass * gravity
   logs.weighedLoadMass = weighedMass
-  for (const { heelDegrees, arm: classArm } of rightingArms.curve.filter((point) =>
-    LOGGED_HEELS.has(point.heelDegrees),
-  )) {
+  for (const heelDegrees of GZ_HEELS) {
     const floating = freeFloating(weighed, water, heelDegrees * DEGREE).readout
     // Heeled to starboard, the righting moment turns the boat to port: a negative roll moment.
-    const arm = -(floating[READOUT.rollMoment] ?? 0) / weight
-    if (GZ_HEELS.includes(heelDegrees)) values[`gz${String(heelDegrees)}`] = arm
-    else logs[`gz${String(heelDegrees)}`] = arm
-    logs[`gz${String(heelDegrees)}.classModel`] = classArm
+    values[`gz${String(heelDegrees)}`] = -(floating[READOUT.rollMoment] ?? 0) / weight
   }
   return { values, logs }
 }
 
-/** The heels the righting arm is gated at; the larger ones are logged, where the cabin trunk the lines lack is wet. */
+/** The heels the righting arm is gated at; past them the cabin trunk the lines lack is wet. */
 const GZ_HEELS: readonly number[] = [10, 20, 30]
-/** Every heel the righting arm is computed at. */
-const LOGGED_HEELS: ReadonlySet<number> = new Set([10, 20, 30, 45, 60, 90])
 
 /** The weighed boat's righting arm from her class model at a heel in degrees, m. */
 const classModelGz = (heelDegrees: number): number =>
@@ -77,7 +70,7 @@ const addedMassGate = (id: string): Gate => ({ id, unit: '1', kind: 'relative', 
 export const benchmark: Benchmark = {
   id: 'hull.sections',
   step: 2,
-  tier: 'quick',
+  tier: 'full',
   // Each check builds its own water.
   scenario: null,
   gates: [

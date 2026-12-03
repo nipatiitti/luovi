@@ -10,11 +10,11 @@ How a multi-slice build is cut, briefed, checked and handed off.
 
 - A slice agent's own check is `pnpm check`: the tree compiles, lints and respects the package boundaries. Verification of behaviour belongs to the sweeper and the benchmarks.
 
-- `pnpm validate` is the quick benchmark tier and is run once per batch by the sweeper, never by a slice agent. `pnpm validate --full` is run by the coordinator's final sweep or by CI on main.
+- `pnpm validate` is the quick benchmark tier, under a minute, and is run once per batch by the sweeper, never by a slice agent. Nobody runs `pnpm validate --full` or `--engines` as a routine: CI runs the full tier nightly and the browser engines weekly. An agent that changes a model runs the full tier for that model alone, `pnpm validate --full --filter hull.` (or `rig.`, `ship.`, `ocean.`).
 
 - One agent writes one slice.
 
-- After a few slices land, a separate sweeper reads the diffs and reports problems. A separate fixer fixes them. At most two sweep-and-fix rounds per batch.
+- After a few slices land, a separate sweeper reads the diffs and reports problems. A separate fixer fixes them. One sweep-and-fix round per batch.
 
 - A ticket whose acceptance has a visual or feel criterion (a look, a camera feel, motion) ends with Niilo looking at it before merge. Until he has, it carries the `ready-for-human` label.
 

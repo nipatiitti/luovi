@@ -21,7 +21,8 @@ export type Gate =
   | { id: string; unit: string; kind: 'band'; min: number; max: number }
   /**
    * With a target, passes when measured is bit-equal to it. Without one, passes when every engine
-   * that ran it measured the same bits; a single engine has nothing to compare and passes.
+   * that ran it measured the same bits; a single engine has nothing to compare, and the report says
+   * "not compared" in place of a pass.
    */
   | { id: string; unit: string; kind: 'exact'; target?: number }
 

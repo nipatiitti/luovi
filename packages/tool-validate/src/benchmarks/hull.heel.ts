@@ -107,10 +107,12 @@ export const benchmark: Benchmark = {
       max: RATIO_BAND[heel][1],
     })),
     // Heeled at zero leeway, still water must not push the hull ahead (ADR 0014, the heeled canoe body's energy
-    // repair; before it the slices pushed 16 N at 20 degrees and 33 N at 30): at most 0.5 N of thrust. A band needs a
-    // lower end; any drag passes.
-    { id: 'surge20', unit: 'N', kind: 'band', min: -1000, max: 0.5 },
-    { id: 'surge30', unit: 'N', kind: 'band', min: -1000, max: 0.5 },
+    // repair; before it the slices pushed 16 N at 20 degrees and 33 N at 30): at most 0.5 N of thrust. The other way,
+    // going straight must cost her slices less than making side force does: the drag stays under the 40 N of induced
+    // drag she pays upright at 4 degrees of leeway (logged as uprightInducedDrag, 42 N). She reads 2 N at 20 degrees
+    // and 6 N at 30.
+    { id: 'surge20', unit: 'N', kind: 'band', min: -40, max: 0.5 },
+    { id: 'surge30', unit: 'N', kind: 'band', min: -40, max: 0.5 },
   ],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),

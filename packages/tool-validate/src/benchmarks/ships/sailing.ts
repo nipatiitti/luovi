@@ -1,4 +1,4 @@
-// What the H-boat's sailing benchmarks share (ship.close-hauled, ship.trim, ship.tack, ship.reach, ship.sails): her
+// What the H-boat's sailing benchmarks share (ship.close-hauled, ship.tack, ship.reach, ship.sails): her
 // sailing scenario in a steady wind on flat water, a trim in a sailor's terms turned into her controls on either tack,
 // the helmsman who holds a heading to the wind, and the steady-state window. Degrees, knots and the tack are converted
 // here and in the benchmark modules, never in a model (CODING_STANDARDS, Units and frames).

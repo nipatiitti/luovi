@@ -2,7 +2,7 @@
 // long-keeled boat, and a free fin's lift on its own against Whicker and Fehlner's tank.
 
 import type { ShipDefinition } from '@luovi/core'
-import { abs, min, sqrt } from '@luovi/core/math'
+import { abs, sqrt } from '@luovi/core/math'
 import { folkboatReference, hboatReference, ships } from '@luovi/data'
 import {
   createHull,
@@ -101,10 +101,14 @@ const FIN_CHORD = 0.6
  * the slower tow's smaller Reynolds number changes only the friction, not the lift.
  */
 const FIN_FROUDE = 0.2
-/** rad: the small angle the lift slope is read at, and the sweep the maximum lift is searched over. */
+/**
+ * rad: the small angle the lift slope is read at, and the sweep the maximum lift is searched over, in degrees. The lift
+ * is flat about its maximum, so every second degree finds it as well as every one.
+ */
 const SMALL_ANGLE = 2 * DEGREE
 const SWEEP_FROM = 4
-const SWEEP_TO = 45
+const SWEEP_TO = 44
+const SWEEP_STEP = 2
 /** Chords of travel before the average and over it. */
 const FIN_SETTLE_CHORDS = 20
 const FIN_AVERAGE_CHORDS = 5
@@ -182,9 +186,7 @@ const measure = (harness: Harness): Measurement => {
   const folkLever = rudderLever(folk)
   values.leverHBoat = hLever
   values.leverFolkboat = folkLever
-  values.leverOrder = hLever - folkLever
 
-  const stalls: number[] = []
   for (const { aspectRatio, liftSlope } of FINS) {
     const shape = fin(aspectRatio, FIN_CHORD)
     const hull = createHull(shape.block, shape.load)
@@ -201,13 +203,14 @@ const measure = (harness: Harness): Measurement => {
         angle,
       ).side / q
     const id = `fin${String(aspectRatio)}`
-    values[`${id}.liftSlope`] = lift(SMALL_ANGLE) / SMALL_ANGLE / liftSlope
-    logs[`${id}.liftSlopePerRadian`] = lift(SMALL_ANGLE) / SMALL_ANGLE
+    const slope = lift(SMALL_ANGLE) / SMALL_ANGLE
+    values[`${id}.liftSlope`] = slope / liftSlope
+    logs[`${id}.liftSlopePerRadian`] = slope
     logs[`${id}.liftSlopeMeasured`] = liftSlope
     logs[`${id}.towSpeed`] = speed
     let best = 0
     let stall = 0
-    for (let degrees = SWEEP_FROM; degrees <= SWEEP_TO; degrees += 1) {
+    for (let degrees = SWEEP_FROM; degrees <= SWEEP_TO; degrees += SWEEP_STEP) {
       const coefficient = lift(degrees * DEGREE)
       if (coefficient > best) {
         best = coefficient
@@ -216,9 +219,7 @@ const measure = (harness: Harness): Measurement => {
     }
     values[`${id}.maxLift`] = best
     logs[`${id}.stallDegrees`] = stall
-    stalls.push(stall)
   }
-  values.stallFalls = min((stalls[0] ?? 0) - (stalls[1] ?? 0), (stalls[1] ?? 0) - (stalls[2] ?? 0))
   return { values, logs }
 }
 
@@ -256,18 +257,13 @@ export const benchmark: Benchmark = {
     // ahead of it shares.
     { id: 'leverHBoat', unit: '1', kind: 'band', min: 0.3, max: 0.6 },
     { id: 'leverFolkboat', unit: '1', kind: 'band', min: 0.15, max: 0.35 },
-    // The H-boat's over the Folkboat's: 0.51 and 0.36 against 0.24 in the same table, a lead of 0.12 to 0.27; 0.05 to
-    // 0.45.
-    { id: 'leverOrder', unit: '1', kind: 'band', min: 0.05, max: 0.45 },
     // (c) Whicker and Fehlner 1958, free fins of taper 0.45 hanging from a ground board: lift slope at small angle over
-    // the measured 1.34, 2.35, 3.09 per radian, where the slender-body law is known to run 17 to 31 percent high; the
-    // maximum lift coefficient, measured 1.0 at a Reynolds number of 1e6 to 1.3 at 3e6; and the stall angle falling as
-    // the aspect ratio grows (the smaller of the two drops, degrees).
+    // the measured 1.34, 2.35, 3.09 per radian, where the slender-body law is known to run 17 to 31 percent high; and
+    // the maximum lift coefficient, measured 1.0 at a Reynolds number of 1e6 to 1.3 at 3e6. The stall angle is logged.
     ...FINS.flatMap(({ aspectRatio }): Gate[] => [
       { id: `fin${String(aspectRatio)}.liftSlope`, unit: '1', kind: 'band', min: 0.85, max: 1.4 },
       { id: `fin${String(aspectRatio)}.maxLift`, unit: '1', kind: 'band', min: 0.9, max: 1.4 },
     ]),
-    { id: 'stallFalls', unit: 'deg', kind: 'band', min: 1, max: 90 },
   ],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),

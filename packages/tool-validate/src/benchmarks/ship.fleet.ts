@@ -1,6 +1,7 @@
 // Every ship in data, loaded alone by the world in her design load and left alone on flat water in still air, so that
-// a new boat is checked by more than her bake (ADR 0016): she floats where the bake floated her, she stays put, and the
-// bake's checks of her loft against printed figures hold. No ship is named here; each gate's id starts with the ship's.
+// a new boat is checked by more than her bake (ADR 0016): she stays put. Where she floats and the bake's checks of her
+// loft against printed figures are the bake's own, held by `pnpm bake:check`, and are logged here, not gated again. No
+// ship is named here; each gate's id starts with the ship's.
 
 import { type ShipDefinition, TICKS_PER_SECOND } from '@luovi/core'
 import { abs, max, PI, sqrt } from '@luovi/core/math'
@@ -12,8 +13,6 @@ const DEGREE = PI / 180
 const fleet: readonly ShipDefinition[] = Object.values(ships)
 /** s she is left alone for. */
 const REST = 20
-/** s at the end of the rest over which her flotation is read. */
-const SETTLED = 5
 /** m: deep enough under every keel that nothing at rest reads the bottom. */
 const DEPTH = 60
 
@@ -66,10 +65,7 @@ const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measur
   let heel = 0
   let trim = 0
   let sinkage = 0
-  let waterline = 0
-  let pitch = 0
   const ticks = REST * TICKS_PER_SECOND
-  const settled = SETTLED * TICKS_PER_SECOND
   for (let tick = 1; tick <= ticks; tick += 1) {
     harness.step(1)
     const body = readShipBody(harness.state, loaded)
@@ -79,28 +75,24 @@ const measureShip = (harness: Harness, ship: ShipDefinition, measurement: Measur
     heel = max(heel, abs(body.roll - start.roll))
     trim = max(trim, abs(body.pitch - start.pitch))
     sinkage = max(sinkage, abs(body.centreOfGravity[2] - start.centreOfGravity[2]))
-    if (tick > ticks - settled) {
-      waterline += waterlineAtOrigin(harness, loaded)
-      pitch += body.pitch
-    }
   }
   const { report } = loaded
-  const checks = report.checks.map((check) => abs(check.lofted - check.printed.value) / check.tolerance)
+  const end = readShipBody(harness.state, loaded)
   Object.assign(measurement.values, {
-    [`${id}.waterlineAtOrigin`]: waterline / settled - flotation.z,
-    [`${id}.trim`]: (pitch / settled - flotation.trim) / DEGREE,
     [`${id}.drift`]: drift,
     [`${id}.heel`]: heel / DEGREE,
     [`${id}.trimChange`]: trim / DEGREE,
     [`${id}.sinkage`]: sinkage,
-    [`${id}.checks`]: max(0, ...checks),
   })
   Object.assign(measurement.logs, {
     [`${id}.loadCondition`]: design.loadCondition,
     [`${id}.sailSets`]: design.sailSets.join(' and '),
     [`${id}.mass.rigid`]: report.mass.mass,
     [`${id}.mass.rigCarried`]: report.rig.mass,
-    [`${id}.checkCount`]: checks.length,
+    [`${id}.checkCount`]: report.checks.length,
+    // Her flotation after the rest against the one the bake solved for her wave drag table.
+    [`${id}.end.waterlineAtOrigin`]: waterlineAtOrigin(harness, loaded) - flotation.z,
+    [`${id}.end.trimDegrees`]: (end.pitch - flotation.trim) / DEGREE,
     // Where the world starts her: her rest with the rig's carried weight on her, before the rig settles.
     [`${id}.start.waterlineAtOrigin`]: report.waterline.z - flotation.z,
     [`${id}.start.trimDegrees`]: (report.waterline.trim - flotation.trim) / DEGREE,
@@ -121,13 +113,6 @@ const measure = (harness: Harness): Measurement => {
 }
 
 const shipGates = (id: string): Gate[] => [
-  // Her flotation over the last 5 s against the one the bake solved for her wave drag table. The bake solves it with
-  // the world's own rest solve on the same section geometry, her rig's carried weight on it, so a ship whose rig
-  // carries nothing rests there to rounding (1e-16 m). What is left is the rig settling from where the definition draws
-  // it: the boom and cloth drop onto their sheets and move the carried weight's centre, on the H-boat by 3 micrometres
-  // and 0.0004 degrees of her flotation. So a tenth of a millimetre and five thousandths of a degree.
-  { id: `${id}.waterlineAtOrigin`, unit: 'm', kind: 'band', min: -0.0001, max: 0.0001 },
-  { id: `${id}.trim`, unit: 'deg', kind: 'band', min: -0.005, max: 0.005 },
   // Each the largest change from her start over the 20 s, bounded by what nobody aboard would see: a centimetre of
   // drift, five hundredths of a degree of heel or of trim and 5 mm of sinkage. She starts at rest with her rig's weight
   // on her, so only the rig's settle from its drawn pose moves her: the H-boat swings 0.03 degrees in trim and 0.15 mm
@@ -136,15 +121,12 @@ const shipGates = (id: string): Gate[] => [
   { id: `${id}.heel`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: `${id}.trimChange`, unit: 'deg', kind: 'band', min: 0, max: 0.05 },
   { id: `${id}.sinkage`, unit: 'm', kind: 'band', min: 0, max: 0.005 },
-  // The largest of her bake's checks, each its lofted figure's miss of the printed one over the tolerance it carries;
-  // zero for a ship whose source prints nothing to check (the count is logged).
-  { id: `${id}.checks`, unit: '1', kind: 'band', min: 0, max: 1 },
 ]
 
 export const benchmark: Benchmark = {
   id: 'ship.fleet',
   step: 3,
-  tier: 'quick',
+  tier: 'full',
   scenario: null,
   gates: fleet.flatMap((ship) => shipGates(ship.id)),
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
