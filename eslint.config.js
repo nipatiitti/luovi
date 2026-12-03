@@ -80,6 +80,8 @@ export default defineConfig(
     // The --engines page bundle.
     'packages/tool-validate/.engines/**',
     '**/node_modules/**',
+    // Claude Code's own files, and the agents' worktrees, whole checkouts of this repository.
+    '.claude/**',
     'eslint.config.js',
     // Repository scripts run as plain Node modules, outside every package's tsconfig.
     'scripts/**',

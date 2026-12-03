@@ -9,3 +9,5 @@ packages/tool-validate/.engines/
 .svelte-kit/
 packages/tool-scenario/build/
 packages/tool-scenario/.shots/
+# Agents' worktrees: whole checkouts of this repository, which lint, format and knip must not walk.
+.claude/worktrees/

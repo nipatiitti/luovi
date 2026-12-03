@@ -1,4 +1,4 @@
-import type { Blade, HullBlock } from '@luovi/core'
+import { type Blade, bladeThicknessForm, hingeShare, type HullBlock } from '@luovi/core'
 import { abs, exp, floor, max, min, PI, sqrt, tan } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
 import { dryAddedMass, sectionAddedMass } from './sectionAddedMass.ts'
@@ -45,12 +45,6 @@ const SOLVE_THICKNESS = 0.0025
 /** m, a station counts as having a canoe body or a blade only beyond this. */
 const GEOMETRY_TOLERANCE = 1e-6
 
-/**
- * The thickness form along a blade's chord, peaking at 1 a third of the way aft: sqrt(c) (1 - c) normalised by its
- * maximum, 2 / (3 sqrt 3). A blunt nose and a fine trailing edge like a foil's, as gen_hulls.mjs foilShape.
- */
-const foilShape = (c: number): number => (c <= 0 || c >= 1 ? 0 : ((3 * sqrt(3)) / 2) * sqrt(c) * (1 - c))
-
 interface BladeAt {
   readonly tipZ: number
   readonly halfThickness: number
@@ -70,11 +64,8 @@ const bladeAt = (blade: Blade, x: number): BladeAt | null => {
   const [x0, z0] = edge[k - 1] ?? forward
   const [x1, z1] = edge[k] ?? aft
   const tipZ = x0 > x1 ? z0 + ((z1 - z0) * (x0 - x)) / (x0 - x1) : z1
-  const halfThickness = blade.halfThickness * foilShape((forward[0] - x) / (forward[0] - aft[0]))
-  // A hinge given as a single x turns everything aft of it.
-  const turn = blade.hinge
-  const span = turn === undefined ? 0 : turn.whole - turn.from
-  const hinge = turn === undefined ? 0 : min(1, max(0, (x - turn.from) / (span === 0 ? -GEOMETRY_TOLERANCE : span)))
+  const halfThickness = blade.halfThickness * bladeThicknessForm((forward[0] - x) / (forward[0] - aft[0]))
+  const hinge = blade.hinge === undefined ? 0 : hingeShare(blade.hinge, x)
   return { tipZ, halfThickness, edgeRadius: min(halfThickness, blade.edgeRadius ?? halfThickness), hinge }
 }
 

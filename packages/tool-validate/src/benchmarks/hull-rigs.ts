@@ -11,6 +11,7 @@ import {
   delftSysser20Reference,
   delftSysser33Reference,
   ships,
+  towingTankWater,
 } from '@luovi/data'
 import {
   attitudeOf,
@@ -92,8 +93,11 @@ export const defaultConstants = (harness: Harness): EnvironmentQuery['constants'
   return { waterDensity, waterKinematicViscosity, airDensity, gravity }
 }
 
-/** Fresh water at 15 C, the towing tank's (ITTC 2011, 7.5-02-01-03): kg/m^3 and m^2/s. */
-export const TANK_WATER = { waterDensity: 999.1, waterKinematicViscosity: 1.1386e-6 } as const
+/** The towing tank's fresh water, kg/m^3 and m^2/s, as the query's constants name them. */
+export const TANK_WATER = {
+  waterDensity: towingTankWater.density.value,
+  waterKinematicViscosity: towingTankWater.kinematicViscosity.value,
+} as const
 
 /** Still water, no wind, deep: the query the captive and calm-water rigs run in. */
 export const flatWater = (constants: EnvironmentQuery['constants']): EnvironmentQuery => ({

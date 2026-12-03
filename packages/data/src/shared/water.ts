@@ -39,3 +39,9 @@ export const balticWater: WaterTable = {
     src: 'Estimate: the IAPWS 1994 release on the surface tension of ordinary water substance gives 72.7 mN/m at 20 C; the value is quoted from memory of that table, and the salinity correction at S 7 (Nayar, Panchanathan, McKinley and Lienhard 2014, J. Phys. Chem. Ref. Data 43, 043103) is under 0.3%, below what the ripples show',
   },
 }
+
+/** The towing tank's fresh water at 15 C, which a tank model floats in and is measured in. */
+export const towingTankWater: Pick<WaterTable, 'density' | 'kinematicViscosity'> = {
+  density: { value: 999.1, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
+  kinematicViscosity: { value: 1.1386e-6, src: "ITTC 2011, 7.5-02-01-03: fresh water at 15 C, the towing tank's" },
+}

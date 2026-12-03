@@ -18,7 +18,12 @@ const cited = (value: number, src: string): CitedValue => ({ value, src })
 const HEEL: [number, number, number] = [0.992, 0, 1.05]
 /** The masthead, 9.4 m up the mast (A.3.2 "~9400") at the class model's 4.912 degree rake. */
 const MASTHEAD: [number, number, number] = [0.1874, 0, 10.4105]
-const MAST_LENGTH = 9.4
+/** m, the mast from heel to head: A.3.2 "~9400". */
+export const MAST_LENGTH = 9.4
+/** m, the mast's section fore and aft: ORC2020 DiaL, 116 mm. */
+export const MAST_FORE_AND_AFT = 0.116
+/** m, the mast's section athwartships: ORC2020 DiaT, 80 mm. */
+export const MAST_ATHWARTSHIPS = 0.08
 // Fractions of the mast from the heel.
 /** Band 1, the gooseneck and the tack of the main: CR2022 3.5.2.7, 550 above the reference surface. */
 const AT_BAND1 = 0.55 / MAST_LENGTH
@@ -81,7 +86,8 @@ const hand = cited(1, 'Estimate: a hand hauling a sheet')
 /** Cloth across a triangle of this straight width when it is cut for this depth: an arc's length, 1 + 8/3 kappa^2. */
 const cut = (width: number, depth: number): number => width * (1 + (8 / 3) * depth * depth)
 
-type RigPart = AuthoredShip['rig']['base']
+type RigBlock = NonNullable<AuthoredShip['rig']>
+type RigPart = RigBlock['base']
 
 /** Mast, boom, backstay and mainsail with its sheet, traveller, vang and outhaul: what the boat always carries. */
 const base: RigPart = {
@@ -120,7 +126,7 @@ const base: RigPart = {
         'Estimate: 9.4 m (A.3.2) of extrusion at 2.30 kg/m, the class model figure over the 2.20 kg/m minimum of CR2022 3.5.2.5 (Selden C116 2.26)',
       ),
       diameter: cited(
-        0.08,
+        MAST_ATHWARTSHIPS,
         'ORC2020 DiaT: the section is 80 mm athwartships, the width a wind from ahead meets; fore and aft it is 116 (DiaL)',
       ),
       flex: {
@@ -481,4 +487,4 @@ const spinnaker: RigPart = {
   ],
 }
 
-export const rig: AuthoredShip['rig'] = { base, sailSets: { jib, spinnaker } }
+export const rig: RigBlock = { base, sailSets: { jib, spinnaker } }

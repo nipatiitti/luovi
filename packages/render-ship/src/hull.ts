@@ -1,4 +1,4 @@
-import type { Blade, HullBlock, HullStation } from '@luovi/core'
+import { type Blade, bladeThicknessForm, hingeShare, type HullBlock, type HullStation } from '@luovi/core'
 import {
   addFan,
   addGrid,
@@ -79,13 +79,6 @@ const lowerEdgeZ = (blade: Blade, x: number): number => {
   return edge[edge.length - 1]?.[1] ?? 0
 }
 
-/**
- * The picture's thickness form along a blade's chord, c from the leading edge 0 to the trailing edge 1: a blunt nose
- * and a fine tail, greatest a third of the way aft. The contract leaves the form to the hull law; this is the same
- * family, sqrt(c) (1 - c) scaled to peak at 1.
- */
-const thicknessForm = (c: number): number => (c <= 0 || c >= 1 ? 0 : ((3 * Math.sqrt(3)) / 2) * Math.sqrt(c) * (1 - c))
-
 /** The x the blade is drawn at: the corners of its lower edge and `samples` more spread evenly along its chord. */
 const bladeStations = (blade: Blade, samples: number): readonly number[] => {
   const forward = blade.lowerEdge[0]?.[0] ?? 0
@@ -95,19 +88,12 @@ const bladeStations = (blade: Blade, samples: number): readonly number[] => {
   return all.filter((x, i) => i === 0 || (all[i - 1] ?? x) - x > 1e-6)
 }
 
-/** The share of a hinged blade that turns at body x, as the contract has it: whole aft of `whole`, none forward of `from`. */
-const turnShare = (hinge: NonNullable<Blade['hinge']>, x: number): number => {
-  const span = hinge.whole - hinge.from
-  if (span === 0) return x < hinge.from ? 1 : 0
-  return Math.min(1, Math.max(0, (x - hinge.from) / span))
-}
-
 const addBlade = (builder: MeshBuilder, blade: Blade, stations: readonly HullStation[], samples: number): void => {
   const xs = bladeStations(blade, samples)
   const forward = xs[0] ?? 0
   const chord = forward - (xs[xs.length - 1] ?? 0)
   const sections = xs.map((x) => {
-    const half = blade.halfThickness * thicknessForm(chord > 0 ? (forward - x) / chord : 0)
+    const half = blade.halfThickness * bladeThicknessForm(chord > 0 ? (forward - x) / chord : 0)
     const bottom = lowerEdgeZ(blade, x)
     // Up to the canoe body where the foil's own face meets it, so no gap shows at the root.
     return { x, half, bottom, top: Math.max(bottom, canoeZ(stations, x, half)) }
@@ -183,7 +169,7 @@ export const hullMeshes = (hull: HullBlock, settings: RenderShipSettings): HullM
     const mesh = finishMesh(own)
     const { hinge } = blade
     const share = Float32Array.from({ length: mesh.vertices.length / VERTEX_FLOATS }, (_, v) =>
-      turnShare(hinge, mesh.vertices[v * VERTEX_FLOATS] ?? 0),
+      hingeShare(hinge, mesh.vertices[v * VERTEX_FLOATS] ?? 0),
     )
     turning.push({ mesh, hingeX: hinge.from, share })
   }

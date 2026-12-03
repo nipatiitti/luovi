@@ -1,4 +1,5 @@
 import type { AuthoredShip } from '@luovi/core'
+import { handHelmRate } from '../../../shared/helm.ts'
 
 // The controls of the H-boat's hull and load; the rig's line and slide controls are declared in the rig block.
 
@@ -12,10 +13,7 @@ export const controls: AuthoredShip['controls'] = [
     max: 1.0472,
     rest: 0,
     src: 'Estimate: the class does not limit the tiller (CR2022 3.4.6); an H-boat tiller goes to 50 or 60 degrees either way, as the owner sails her, and rests amidships',
-    rate: {
-      value: 2.0944,
-      src: 'Estimate: 120 degrees a second, a hand slamming the tiller across: the tillerRate of the reference model.js ("a hand is that fast") on the archive branch claude/project-thread-mqnuze, the slammed helm of the result note h4-tack.md there',
-    },
+    rate: handHelmRate,
   },
   {
     id: 'crew',

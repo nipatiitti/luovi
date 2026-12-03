@@ -8,7 +8,7 @@ export { jonswap, piersonMoskowitz, type JonswapTable, type PiersonMoskowitzTabl
 export { openSeaRoughnessLength } from './shared/roughnessLength.ts'
 export { sailAero, type SailAeroTable } from './shared/sailAero.ts'
 export { tma, type TmaTable } from './shared/tma.ts'
-export { balticWater, type WaterTable } from './shared/water.ts'
+export { balticWater, towingTankWater, type WaterTable } from './shared/water.ts'
 export { brunetonAtmosphere } from './shared/atmosphere.ts'
 export { balticOptics } from './shared/optics.ts'
 export {

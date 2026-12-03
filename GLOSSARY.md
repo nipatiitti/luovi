@@ -221,7 +221,7 @@ The scenario as it stands after every environment edit applied so far. A fresh r
 _Avoid_: Live scenario, current settings, world parameters
 
 **Particle**:
-A rig node that moves relative to the hull and is not a cloth node, such as a spar end, a rod segment end or a block in a running line. Fixed hull nodes are definition data, never state.
+A rig node that moves relative to the hull and is not a cloth node, such as a spar end, a bending spar's tip or a block in a running line. Fixed hull nodes are definition data, never state.
 _Avoid_: Point mass, vertex, free node
 
 **Driver**:
@@ -229,7 +229,7 @@ The part of a benchmark that produces inputs during a run, such as a rudder cont
 _Avoid_: Autopilot, controller (for the whole), optimiser
 
 **Load report**:
-What the simulation computed about a ship once at load and exposes for reading: the rest attitude and its hydrostatics, the load condition's mass properties, the definition hash and the bake check values. Benchmarks and tools read it; nothing feeds back from it.
+What the simulation computed about a ship once at load and exposes for reading: the definition hash, the load condition's mass properties, the weight the rig carries for her sail sets, the hull law's rest attitude and its waterline, and the provenance's bake checks and the figures the bake computed. Benchmarks and tools read it; nothing feeds back from it.
 _Avoid_: Debug output, load log, diagnostics
 
 **Recording**:

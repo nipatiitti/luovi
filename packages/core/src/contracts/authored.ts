@@ -216,7 +216,30 @@ const AuthoredBallastSchema = v.strictObject({
   src: text,
 })
 
-const AuthoredMassItemSchema = v.union([AuthoredBodySchema, AuthoredRodSchema, AuthoredBallastSchema])
+/**
+ * A tank model's whole load, as a model is ballasted to float on its design waterline: whatever mass the hull (canoe
+ * body and blades, as the hull law counts them) displaces floating level at `waterline` (body z, m) in water of
+ * `density` (kg/m^3), centred on the centreplane over the centre of buoyancy there at body z `height` (m). tool-bake
+ * solves the mass and the fore-and-aft centre from the stations. Its inertia is radii of gyration, so it follows the
+ * solved mass. The item floats the hull there alone: a load condition that carries more floats deeper.
+ */
+const AuthoredAfloatSchema = v.strictObject({
+  id,
+  kind: v.literal('afloat'),
+  waterline: finite,
+  density: PositiveCitedSchema,
+  height: finite,
+  /** m, about x (roll), y (pitch) and z (yaw). */
+  radii: Vec3Schema,
+  src: text,
+})
+
+const AuthoredMassItemSchema = v.union([
+  AuthoredBodySchema,
+  AuthoredRodSchema,
+  AuthoredBallastSchema,
+  AuthoredAfloatSchema,
+])
 
 /** A printed figure the lofted ship must reproduce, and by how much it may miss, in the figure's unit. */
 const PrintedCheckSchema = v.strictObject({
@@ -260,8 +283,14 @@ const PrintedChecksSchema = v.strictObject({
 export const AuthoredShipSchema = v.strictObject({
   sources: v.array(SourceSchema),
   hull: AuthoredHullSchema,
-  /** In the rig contract's own vocabulary: the authored rig is the baked one. */
-  rig: RigBlockSchema,
+  /**
+   * In the rig contract's own vocabulary: the authored rig is the baked one. A hull with no rig, a towed model, leaves it
+   * out and has an empty base and no sail sets.
+   */
+  rig: v.optional(RigBlockSchema, () => ({
+    base: { nodes: [], spars: [], lines: [], sails: [], controls: [] },
+    sailSets: {},
+  })),
   massItems: v.array(AuthoredMassItemSchema),
   loadConditions: v.record(id, LoadConditionSchema),
   /**

@@ -238,6 +238,14 @@ const checkShip = (ship: ShipDefinition): void => {
     if (earlier !== undefined)
       fail(`${path}.id`, `Expected a unique control id, got ${name}, which ${earlier.path} has`)
   })
+  // The hull law turns every hinged blade by one angle, so a second helm would be a control that moves nothing.
+  const pivots = ship.controls.flatMap((control, i) => (control.kind === 'pivot' ? [i] : []))
+  if (pivots.length > 1) {
+    fail(
+      `controls.${String(pivots[1])}`,
+      `Expected at most one pivot control, since the hull law turns every hinged blade by one angle, got ${String(pivots.length)}`,
+    )
+  }
   ship.controls.forEach((control, i) => {
     const at = `controls.${String(i)}`
     if (control.kind === 'pivot') {

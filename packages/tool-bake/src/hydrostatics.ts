@@ -1,4 +1,4 @@
-import type { Blade, HullBlock, HullStation } from '@luovi/core'
+import { type Blade, bladeThicknessForm, type HullBlock, type HullStation } from '@luovi/core'
 import { cos, max, min, sqrt, tan } from '@luovi/core/math'
 import { distance, lerp, type Point, resampleByLength } from './curves.ts'
 
@@ -22,6 +22,8 @@ export interface Hydrostatics {
   readonly canoeVolume: number
   /** kg, volume times the water's density. */
   readonly displacement: number
+  /** m, body x of the centre of buoyancy, canoe body and blades. */
+  readonly buoyancyX: number
   /** m, along body x between the ends of the waterline. */
   readonly waterlineLength: number
   /** m, the greatest breadth of the stations, wherever it is. */
@@ -49,14 +51,6 @@ const END_STEPS = 30
 /** m, a blade counts only where it reaches this far below the canoe body: the hull law's own (sim-hull sections.ts). */
 const GEOMETRY_TOLERANCE = 1e-6
 
-/**
- * The thickness form along a blade, peaking at 1 a third of the way aft: sqrt(c) (1 - c) over its maximum,
- * 2 / (3 sqrt 3), the hull law's own (sim-hull sections.ts foilShape), so the volume is the one the hull law floats. Its
- * mean over the chord is 0.69 of the peak, as a NACA four-digit section's is 0.69 and the H-boat keel's printed root
- * section's (A.1.3) is 0.66.
- */
-const foilShape = (c: number): number => (c <= 0 || c >= 1 ? 0 : ((3 * sqrt(3)) / 2) * sqrt(c) * (1 - c))
-
 interface BladeAt {
   readonly tipZ: number
   readonly halfThickness: number
@@ -76,7 +70,7 @@ const bladeAt = (blade: Blade, x: number): BladeAt | null => {
   const slope = x0 > x1 ? (z0 - z1) / (x0 - x1) : 0
   return {
     tipZ: z0 + slope * (x - x0),
-    halfThickness: blade.halfThickness * foilShape((forward[0] - x) / (forward[0] - aft[0])),
+    halfThickness: blade.halfThickness * bladeThicknessForm((forward[0] - x) / (forward[0] - aft[0])),
     slope,
   }
 }
@@ -229,6 +223,7 @@ export const hydrostatics = (
   const dx = (forward - aft) / SLICES
   const slices = Array.from({ length: SLICES }, (_, i) => sliceAt(forward - (i + 0.5) * dx))
   let volume = 0
+  let moment = 0
   let canoeVolume = 0
   let draft = 0
   let canoeDraft = 0
@@ -237,6 +232,7 @@ export const hydrostatics = (
   slices.forEach((slice) => {
     const wet = immerse(slice.whole, slice.level)
     volume += wet.area * dx
+    moment += wet.area * dx * slice.x
     const canoeWet = immerse(slice.canoe, slice.level)
     canoeVolume += canoeWet.area * dx
     if (wet.area > 0) draft = max(draft, (slice.level - wet.low) * cos(trim))
@@ -278,6 +274,7 @@ export const hydrostatics = (
     volume,
     canoeVolume,
     displacement: volume * density,
+    buoyancyX: volume > 0 ? moment / volume : 0,
     waterlineLength: ends.forward - ends.aft,
     beam: 2 * max(...hull.stations.flatMap((station) => station.outline.map((point) => point[0]))),
     lengthOverall: forward - aft,

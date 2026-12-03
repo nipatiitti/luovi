@@ -1,6 +1,6 @@
 import type { Vec3 } from '@luovi/core'
 import { cos, sin, tan } from '@luovi/core/math'
-import { BODY, type Wrench } from '@luovi/sim-hull'
+import { BODY, toLevelled, type Wrench } from '@luovi/sim-hull'
 import type { RigMotion, RigPose } from '@luovi/sim-rig'
 
 // The one place where the hull law's frames meet the rig's (CODING_STANDARDS.md, Units and frames).
@@ -36,14 +36,11 @@ const writeRotation = (roll: number, pitch: number, yaw: number, out: Float64Arr
   out[8] = cp * cr
 }
 
-/** A body-frame vector in the levelled axes: Ry(pitch) Rx(roll) applied, the rotation without its yaw. */
+/** A body-frame vector in the levelled axes, by the hull law's own turn: Ry(pitch) Rx(roll), the rotation without yaw. */
 const levelled = (roll: number, pitch: number, x: number, y: number, z: number): Vec3 => {
-  const sr = sin(roll)
-  const cr = cos(roll)
-  const sp = sin(pitch)
-  const cp = cos(pitch)
-  const rolledZ = y * sr + z * cr
-  return [x * cp + rolledZ * sp, y * cr - z * sr, -x * sp + rolledZ * cp]
+  const out = new Float64Array(3)
+  toLevelled(x, y, z, sin(roll), cos(roll), sin(pitch), cos(pitch), out)
+  return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0]
 }
 
 /** R v for a row-major R. */

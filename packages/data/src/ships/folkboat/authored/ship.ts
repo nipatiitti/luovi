@@ -1,4 +1,5 @@
 import type { AuthoredShip } from '@luovi/core'
+import { handHelmRate } from '../../../shared/helm.ts'
 import { balticWater } from '../../../shared/water.ts'
 import { folkboatReference } from '../reference.ts'
 
@@ -2091,7 +2092,6 @@ export const ship: AuthoredShip = {
       },
     },
   },
-  rig: { base: { nodes: [], spars: [], lines: [], sails: [], controls: [] }, sailSets: {} },
   massItems: [
     {
       id: 'boat',
@@ -2116,10 +2116,7 @@ export const ship: AuthoredShip = {
       max: 0.6109,
       rest: 0,
       src: 'Estimate: her sources give no stop; 35 degrees either way, where a keel-hung rudder usually stops, and at rest amidships',
-      rate: {
-        value: 2.0944,
-        src: 'Estimate: 120 degrees a second, a hand putting the tiller hard over, the rate the H-boat helm takes from the reference model',
-      },
+      rate: handHelmRate,
     },
   ],
   // GOB prints its feet to the hundredth, 3 mm. Her length overall (GOB 25.75 ft) and displacement (GOB 4740 lb) are

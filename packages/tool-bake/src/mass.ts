@@ -1,6 +1,7 @@
 import {
   composeRig,
   ContractError,
+  type HullBlock,
   type MassItem,
   type MassProperties,
   type ParsedAuthoredShip,
@@ -10,15 +11,18 @@ import {
   type Vec3,
 } from '@luovi/core'
 import { sqrt } from '@luovi/core/math'
+import { hydrostatics } from './hydrostatics.ts'
 
 // The mass items as the contract holds them (ADR 0016), from the kinds a source gives them in: a body with radii of
-// gyration or a tensor, a rod along a path that may hang on the rig, and ballast whose mass a load condition's target
-// sets. Whatever the bake can compute from the authored geometry and rules it computes here, so that nothing in an
-// authored mass table is a figure worked out elsewhere that goes stale when an item or the rig changes.
+// gyration or a tensor, a rod along a path that may hang on the rig, ballast whose mass a load condition's target
+// sets, and a tank model's load that floats the hull on a waterline. Whatever the bake can compute from the authored
+// geometry and rules it computes here, so that nothing in an authored mass table is a figure worked out elsewhere that
+// goes stale when an item, the rig or the lines change.
 
 type AuthoredItem = ParsedAuthoredShip['massItems'][number]
 type Rod = Extract<AuthoredItem, { kind: 'rod' }>
 type Ballast = Extract<AuthoredItem, { kind: 'ballast' }>
+type Afloat = Extract<AuthoredItem, { kind: 'afloat' }>
 type RodPoint = Rod['path'][number]
 
 const add = (a: Vec3, b: Vec3 | undefined): Vec3 => (b === undefined ? a : [a[0] + b[0], a[1] + b[1], a[2] + b[2]])
@@ -103,6 +107,22 @@ const radiiTensor = (mass: number, [rx, ry, rz]: Vec3): MassItem['inertia'] => (
 })
 
 /**
+ * A tank model's load: the mass the hull displaces floating level at the item's waterline, on the centreplane over the
+ * centre of buoyancy there, by the bake's own hydrostatics of the stations as written.
+ */
+const afloatItem = (item: Afloat, hull: Pick<HullBlock, 'stations' | 'blades'>): MassItem => {
+  const level = hydrostatics(hull, { z: item.waterline }, item.density.value)
+  const mass = level.displacement
+  return {
+    id: item.id,
+    mass,
+    centre: [level.buoyancyX, 0, item.height],
+    inertia: radiiTensor(mass, item.radii),
+    src: item.src,
+  }
+}
+
+/**
  * Each ballast item's mass: the lead its load condition needs to reach its target, the target less what is weighed
  * without it (the condition's other items and the base rig's spars), shared among the condition's ballast items.
  */
@@ -159,8 +179,11 @@ const ballastMasses = (
   return masses
 }
 
-/** The contract's mass items, in the authored order. */
-export const bakeMassItems = (authored: ParsedAuthoredShip): MassItem[] => {
+/** The contract's mass items, in the authored order, of the hull's stations and blades as the definition holds them. */
+export const bakeMassItems = (
+  authored: ParsedAuthoredShip,
+  hull: Pick<HullBlock, 'stations' | 'blades'>,
+): MassItem[] => {
   const rig = composeRig(authored.rig, [])
   const places = restPlaces(rig)
   const known = new Map<string, MassItem>()
@@ -170,6 +193,7 @@ export const bakeMassItems = (authored: ParsedAuthoredShip): MassItem[] => {
       const tensor = inertia.kind === 'tensor' ? inertia.tensor : radiiTensor(item.mass, inertia.radii)
       known.set(item.id, { ...rest, inertia: tensor })
     } else if (item.kind === 'rod') known.set(item.id, rodItem(item, places, `massItems.${String(i)}`))
+    else if (item.kind === 'afloat') known.set(item.id, afloatItem(item, hull))
   })
   const spars = rig.spars.reduce((sum, spar) => sum + spar.mass.value, 0)
   const lead = ballastMasses(authored, known, spars)
