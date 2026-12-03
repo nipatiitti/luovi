@@ -1,8 +1,9 @@
 // The H-boat running free on flat water with no sails: the helm hard over, the helm going astern, a steady push
 // sideways from rest, and the free decays of heave, pitch and roll. One code path for all of them (ADR 0014).
 
-import { abs, max, min, sqrt } from '@luovi/core/math'
-import { BODY, createHull, type HullLines, READOUT } from '@luovi/sim-world'
+import { abs, max, sqrt } from '@luovi/core/math'
+import { hboatReference, ships } from '@luovi/data'
+import { BODY, READOUT, restAttitude } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
 import {
   atRest,
@@ -11,17 +12,17 @@ import {
   defaultConstants,
   flatWater,
   freeRun,
+  helmRate,
   KNOT,
   profileArea,
+  shipHull,
   sideOf,
   surgeOf,
   tow,
   towedAt,
 } from './hull-rigs.ts'
-import { hboat } from './hulls/lines.ts'
 
-/** The hand's rate on the tiller, rad/s, and the straight run before the helm goes over, s (the reference's rig). */
-const HELM_RATE = 120 * DEGREE
+/** s: the straight run before the helm goes over (the reference's rig); the blade then turns at the ship's helm rate. */
 const HELM_AFTER = 1
 const TURN_SECONDS = 14
 /** s of straight running at a set speed before a test, for the water under the hull to take up its load. */
@@ -43,13 +44,13 @@ const ROLL_FROUDE = 0.34
 const measure = (harness: Harness): Measurement => {
   const values: Record<string, number> = {}
   const logs: Record<string, number | string> = {}
-  const boat = hboat()
-  const lines: HullLines = boat.sailing
   const water = flatWater(defaultConstants(harness))
   const { gravity, waterDensity } = water.constants
-  const hull = createHull(lines)
-  const rest = atRest(hull, water)
-  const length = boat.reference.waterlineLength
+  const hull = shipHull(ships.hboat, hboatReference.sailing.loadCondition)
+  const afloat = restAttitude(hull, water.constants)
+  const rest = atRest(hull, water.constants)
+  const rate = helmRate(ships.hboat)
+  const length = hboatReference.sailing.waterlineLength
 
   /** The settled boat set moving at a speed, run in straight with a thrust that holds the speed, then handed back. */
   const underWay = (speed: number, thrust: number): Float64Array => {
@@ -71,7 +72,7 @@ const measure = (harness: Harness): Measurement => {
     freeRun(hull, state, {
       environment: water,
       seconds: TURN_SECONDS,
-      rudder: (t) => min(angle, HELM_RATE * max(0, t - HELM_AFTER)),
+      helm: { command: (t) => (t < HELM_AFTER ? 0 : angle), rate },
       each: (_t, s) => {
         fastest = max(fastest, s[BODY.yawRate] ?? 0)
       },
@@ -87,7 +88,11 @@ const measure = (harness: Harness): Measurement => {
   // (b) 20 degrees of helm going ahead and going astern at 2 knots: the yaw rate after a few seconds.
   const yawAfter = (speed: number): number => {
     const state = underWay(speed, 0)
-    freeRun(hull, state, { environment: water, seconds: STERNWAY_SECONDS, rudder: () => 20 * DEGREE })
+    freeRun(hull, state, {
+      environment: water,
+      seconds: STERNWAY_SECONDS,
+      helm: { command: () => 20 * DEGREE, rate },
+    })
     return (state[BODY.yawRate] ?? 0) / DEGREE
   }
   const ahead = yawAfter(2 * KNOT)
@@ -98,11 +103,11 @@ const measure = (harness: Harness): Measurement => {
 
   // (c) Stopped, pushed sideways at the centre of gravity's height. The push is applied at the x where the water's
   // sideways force acts in a captive sideways tow, so the boat drifts without turning and a steady drift exists.
-  const profile = profileArea(hull)
+  const profile = profileArea(hull, afloat)
   logs.profileArea = profile
   const sideways = tow(
     hull,
-    { ...towedAt(0, 0, 0, lines.centreOfGravity[1]), velocity: [0, DRIFT_GUESS, 0] },
+    { ...towedAt(0, 0, 0, afloat.height, afloat.pitch), velocity: [0, DRIFT_GUESS, 0] },
     {
       environment: water,
       settle: 20,
@@ -175,7 +180,7 @@ const measure = (harness: Harness): Measurement => {
   // Towed at speed by a thrust equal to the upright drag there, released from the same heel.
   const speed = ROLL_FROUDE * sqrt(gravity * length)
   const drag = -surgeOf(
-    tow(hull, towedAt(speed, 0, 0, lines.centreOfGravity[1]), { environment: water, settle: 10, average: 2 }),
+    tow(hull, towedAt(speed, 0, 0, afloat.height, afloat.pitch), { environment: water, settle: 10, average: 2 }),
   )
   const rollAtSpeed = decay(BODY.roll, ROLL_DISPLACEMENT, ROLL_SECONDS, underWay(speed, drag))
   logs.rollPeriodAtRest = rollAtRest.period

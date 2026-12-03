@@ -5,10 +5,10 @@
 // effective draft, a known gap.
 
 import { PI, sqrt } from '@luovi/core/math'
-import { createHull, READOUT } from '@luovi/sim-world'
+import { hboatReference, ships } from '@luovi/data'
+import { READOUT } from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { DEGREE, defaultConstants, flatWater, freeFloating, tow, towedAt, trackForces } from './hull-rigs.ts'
-import { hboat } from './hulls/lines.ts'
+import { DEGREE, defaultConstants, flatWater, freeFloating, shipHull, tow, towedAt, trackForces } from './hull-rigs.ts'
 
 const FROUDE = 0.35
 const LEEWAY = 4 * DEGREE
@@ -42,11 +42,11 @@ const AVERAGE_LENGTHS = 1
 const measure = (harness: Harness): Measurement => {
   const values: Record<string, number> = {}
   const logs: Record<string, number | string> = {}
-  const boat = hboat()
+  const { sailing } = hboatReference
   const water = flatWater(defaultConstants(harness))
   const { gravity, waterDensity } = water.constants
-  const hull = createHull(boat.sailing)
-  const length = boat.reference.waterlineLength
+  const hull = shipHull(ships.hboat, sailing.loadCondition)
+  const length = sailing.waterlineLength
   const speed = FROUDE * sqrt(gravity * length)
   const crossing = length / speed
   const setting = { environment: water, settle: SETTLE_LENGTHS * crossing, average: AVERAGE_LENGTHS * crossing }
@@ -63,7 +63,7 @@ const measure = (harness: Harness): Measurement => {
     const straight = trackForces(at(heelDegrees, 0), 0)
     // Ri = Fh^2 / (pi Te^2 q): the drag the side force costs, read as the span of an elliptic wing that would cost it.
     const inducedDrag = drifting.drag - straight.drag
-    const draftRatio = drifting.side / sqrt(PI * q * inducedDrag) / boat.reference.draft
+    const draftRatio = drifting.side / sqrt(PI * q * inducedDrag) / sailing.draft
     return { side: drifting.side, draftRatio, inducedDrag }
   }
 

@@ -7,3 +7,5 @@ packages/core/golden/
 .svelte-kit/
 packages/tool-scenario/build/
 packages/tool-scenario/.shots/
+# Written by tool-bake in its own canonical layout, which pnpm bake:check holds byte for byte.
+packages/data/src/ships/*/baked.ts

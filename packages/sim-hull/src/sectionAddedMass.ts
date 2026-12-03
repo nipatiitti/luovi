@@ -1,4 +1,5 @@
-import { abs, atan2, log, max, PI, round, sqrt } from '@luovi/core/math'
+import { atan2, log, max, PI, round, sqrt } from '@luovi/core/math'
+import { solveInPlace } from './linearSolve.ts'
 
 // The two-dimensional added masses of an immersed section, from one boundary-element solve of the immersed shape
 // mirrored in the water surface (the double body in unbounded fluid). Moving sideways the double body is symmetric
@@ -33,48 +34,6 @@ export interface SectionAddedMass {
 
 /** Nothing immersed: no added mass, its height at the surface, where the first water a section meets acts. */
 export const dryAddedMass = (level: number): SectionAddedMass => ({ sway: 0, swayZ: level, heave: 0 })
-
-// Gaussian elimination with partial pivoting, in place: the same operations in the same order on every engine.
-const solveInPlace = (matrix: Float64Array, rhs: Float64Array, n: number): void => {
-  for (let c = 0; c < n; c += 1) {
-    const rowC = c * n
-    let pivot = c
-    let best = abs(matrix[rowC + c] ?? 0)
-    for (let r = c + 1; r < n; r += 1) {
-      const v = abs(matrix[r * n + c] ?? 0)
-      if (v > best) {
-        best = v
-        pivot = r
-      }
-    }
-    if (pivot !== c) {
-      const rowP = pivot * n
-      for (let k = c; k < n; k += 1) {
-        const t = matrix[rowC + k] ?? 0
-        matrix[rowC + k] = matrix[rowP + k] ?? 0
-        matrix[rowP + k] = t
-      }
-      const t = rhs[c] ?? 0
-      rhs[c] = rhs[pivot] ?? 0
-      rhs[pivot] = t
-    }
-    const d = matrix[rowC + c] ?? 0
-    const bc = rhs[c] ?? 0
-    for (let r = c + 1; r < n; r += 1) {
-      const rowR = r * n
-      const f = (matrix[rowR + c] ?? 0) / d
-      if (f === 0) continue
-      for (let k = c + 1; k < n; k += 1) matrix[rowR + k] = (matrix[rowR + k] ?? 0) - f * (matrix[rowC + k] ?? 0)
-      rhs[r] = (rhs[r] ?? 0) - f * bc
-    }
-  }
-  for (let r = n - 1; r >= 0; r -= 1) {
-    const rowR = r * n
-    let s = rhs[r] ?? 0
-    for (let k = r + 1; k < n; k += 1) s -= (matrix[rowR + k] ?? 0) * (rhs[k] ?? 0)
-    rhs[r] = s / (matrix[rowR + r] ?? 1)
-  }
-}
 
 /**
  * Cuts one run of outline points (z up from the surface, along their arc length) into panels of about the target

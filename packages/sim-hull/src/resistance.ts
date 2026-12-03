@@ -1,6 +1,6 @@
+import type { WaveDragTable } from '@luovi/core'
 import { abs, log10, max, sign, sqrt } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
-import type { WaveDragCurve } from './types.ts'
 
 /**
  * The friction line is a turbulent-flow law; below this Reynolds number (a boat barely moving) it is held at its value
@@ -10,7 +10,8 @@ const LOWEST_REYNOLDS = 1e5
 
 /**
  * Skin friction by the ITTC-57 line on the wetted surface the sampled sections give (so heel and immersed overhangs
- * change it), N, a drag opposing u. The Reynolds number is formed on the boat's wave-drag length.
+ * change it), N, a drag opposing u. The Reynolds number is formed on the design waterline's length, the wave drag
+ * table's.
  */
 export const friction = (u: number, wetted: number, length: number, density: number, viscosity: number): number => {
   const reynolds = max(LOWEST_REYNOLDS, (abs(u) * length) / viscosity)
@@ -19,9 +20,9 @@ export const friction = (u: number, wetted: number, length: number, density: num
   return 0.5 * density * wetted * cf * u * abs(u)
 }
 
-/** The curve's drag over weight at Froude number fn: rising as fn^4 below the first point, held beyond the last. */
-const dragOverWeight = (curve: WaveDragCurve, fn: number): number => {
-  const { froude, dragOverWeight: values } = curve
+/** The table's drag over weight at Froude number fn: rising as fn^4 below the first point, held beyond the last. */
+const dragOverWeight = (table: WaveDragTable, fn: number): number => {
+  const { froude, dragOverWeight: values } = table
   const first = froude[0] ?? 0
   const firstValue = max(0, values[0] ?? 0)
   if (fn <= first) {
@@ -39,6 +40,10 @@ const dragOverWeight = (curve: WaveDragCurve, fn: number): number => {
   return max(0, values[values.length - 1] ?? 0)
 }
 
-/** Wave-making drag from the boat's curve, N, a drag opposing u (ADR 0014: a precomputed curve, provisional). */
-export const waveDrag = (u: number, curve: WaveDragCurve, mass: number, gravity: number): number =>
-  sign(u) * mass * gravity * dragOverWeight(curve, abs(u) / sqrt(gravity * curve.length))
+/**
+ * Wave-making drag from the hull block's table, N, a drag opposing u (ADR 0014, provisional): the table holds drag over
+ * the weight of the design load's rigid mass, without the weight its rig carries, so it is the ratio times the weight
+ * of this load's rigid mass, the mass the law turns (ADR 0016).
+ */
+export const waveDrag = (u: number, table: WaveDragTable, mass: number, gravity: number): number =>
+  sign(u) * mass * gravity * dragOverWeight(table, abs(u) / sqrt(gravity * table.length))

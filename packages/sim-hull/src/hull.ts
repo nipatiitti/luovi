@@ -1,16 +1,16 @@
-import type { EnvironmentQuery } from '@luovi/core'
-import { cos, max, min, sin } from '@luovi/core/math'
+import type { HullBlock, MassProperties } from '@luovi/core'
+import { cos, sin } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
 import { buoyancy } from './buoyancy.ts'
-import { stationKinematics } from './kinematics.ts'
+import { pitchFromDesign, STILL_WATER, stationKinematics } from './kinematics.ts'
 import { stateLayout } from './layout.ts'
-import type { PreparedHull } from './prepared.ts'
+import type { Floating, PreparedHull } from './prepared.ts'
 import { fitRadiation, MEMORY_BLOCKS } from './radiation.ts'
 import { friction, waveDrag } from './resistance.ts'
-import { prepareSections } from './sections.ts'
+import { prepareGeometry, prepareSections } from './sections.ts'
 import { advanceWater, applySliceImpulses, lateralForces, startSlices } from './slices.ts'
 import { BODY, READOUT } from './types.ts'
-import type { CaptiveMotion, HullLines, HullStart, HullStepInput, PrepareOptions } from './types.ts'
+import type { CaptiveMotion, HullStart, HullStepInput, PrepareOptions, Weight } from './types.ts'
 import { advanceMemory, verticalForces } from './vertical.ts'
 import { createWorkspace, resetSums } from './workspace.ts'
 import type { Sums } from './workspace.ts'
@@ -23,22 +23,32 @@ const runningIntegral = (values: Float64Array, h: number): Float64Array => {
   return out
 }
 
-/** Prepares a boat: its section tables, the radiation memory's fit and the step's scratch space. */
-export const createHull = (lines: HullLines, options: PrepareOptions = {}): PreparedHull => {
-  const sections = prepareSections(lines, options)
-  const n = sections.stationCount
-  const h = sections.spacing
-  const layout = stateLayout(n, MEMORY_BLOCKS)
+/** m, each of n stations' length in sums over the hull, spaced h apart: the trapezoid rule's weights. */
+const trapezoid = (n: number, h: number): Float64Array => {
   const strip = new Float64Array(n).fill(h)
   strip[0] = 0.5 * h
   strip[n - 1] = 0.5 * h
+  return strip
+}
+
+/**
+ * Prepares a hull block floating a load condition's rigid body (resolveLoad): its section tables, the radiation
+ * memory's fit and the step's scratch space. The law turns about the load's centre, wherever it is, and reads its
+ * whole inertia tensor but the products that couple pitch with roll and yaw (ADR 0016, Limits).
+ */
+export const createHull = (block: HullBlock, load: MassProperties, options: PrepareOptions = {}): PreparedHull => {
+  const sections = prepareSections(block, options)
+  const n = sections.stationCount
+  const h = sections.spacing
+  const layout = stateLayout(n, MEMORY_BLOCKS)
   return {
-    lines,
+    block,
+    load,
     sections,
     stateLength: layout.length,
     layout,
     radiation: fitRadiation(MEMORY_BLOCKS),
-    strip,
+    strip: trapezoid(n, h),
     length: (n - 1) * h,
     sharpnessIntegral: runningIntegral(sections.sharpness, h),
     canoeSharpnessIntegral: runningIntegral(sections.canoeSharpness, h),
@@ -47,18 +57,19 @@ export const createHull = (lines: HullLines, options: PrepareOptions = {}): Prep
   }
 }
 
-/** Water at rest with unit density and gravity: the start's water impulse comes out over density. */
-const STILL_WATER: EnvironmentQuery = {
-  water: (_tick, _points, out) => {
-    out.fill(0)
-  },
-  wind: (_tick, _points, out) => {
-    out.fill(0)
-  },
-  depth: (_points, out) => {
-    out.fill(Infinity)
-  },
-  constants: { waterDensity: 1, waterKinematicViscosity: 1, airDensity: 1, gravity: 1 },
+/**
+ * The stations and blades of a hull floating a rigid body, prepared for a rest attitude alone: the sections' geometry
+ * as createHull prepares it with the same options, without the added masses, which cost seconds and which a flotation
+ * does not read, and without the wave drag table, whose flotation the bake solves on this.
+ */
+export const floatingHull = (
+  shape: Pick<HullBlock, 'stations' | 'blades'>,
+  load: Weight,
+  options: PrepareOptions = {},
+): Floating => {
+  const sections = prepareGeometry(shape, options)
+  const n = sections.stationCount
+  return { sections, load, strip: trapezoid(n, sections.spacing), workspace: createWorkspace(n, 0, 0) }
 }
 
 /**
@@ -73,29 +84,12 @@ export const createHullState = (
   start: HullStart = {},
   sea?: Pick<HullStepInput, 'environment' | 'tick'>,
 ): Float64Array => {
-  const { layout, lines, sections } = hull
+  const { layout, load, sections } = hull
   const state = new Float64Array(layout.length)
-  const [x, y, z] = start.position ?? [0, 0, lines.centreOfGravity[1]]
+  const [x, y, z] = start.position ?? [0, 0, load.centre[2]]
   const [u, v, w] = start.velocity ?? [0, 0, 0]
   const [rollRate, pitchRate, yawRate] = start.rates ?? [0, 0, 0]
-  state.set(
-    [
-      x,
-      y,
-      z,
-      start.roll ?? 0,
-      start.pitch ?? 0,
-      start.yaw ?? 0,
-      u,
-      v,
-      w,
-      rollRate,
-      pitchRate,
-      yawRate,
-      start.rudder ?? 0,
-    ],
-    0,
-  )
+  state.set([x, y, z, start.roll ?? 0, start.pitch ?? 0, start.yaw ?? 0, u, v, w, rollRate, pitchRate, yawRate], 0)
   // Half a spacing puts the slices midway between stations, so their cells (one spacing wide) tile the hull from the
   // first station to the last exactly; from zero the end slices' cells would reach half a spacing past each end, where
   // the sections are held, and count the end sections half again.
@@ -107,7 +101,7 @@ export const createHullState = (
   const { sums } = hull.workspace
   state[layout.waterImpulse] = sums.h33 * w + sums.h35 * pitchRate + sums.impulse
   state[layout.waterImpulse + 1] = sums.h35 * w + sums.h55 * pitchRate + sums.impulsePitch
-  startSlices(hull, state)
+  startSlices(hull, state, start.rudder ?? 0)
   return state
 }
 
@@ -135,35 +129,20 @@ const solve3 = (
   out[2] = (c13 * b1 + c23 * b2 + c33 * b3) / det
 }
 
-/**
- * rad: the blade's angle at the step's end. It follows the helm's command at no more than the law's tiller rate, so a
- * change of command pushes the water by the same amount whatever the step's length.
- */
-const bladeAngle = (state: Float64Array, commanded: number, dt: number): number => {
-  const previous = state[BODY.rudder] ?? 0
-  const reach = hullLaw.tillerRate.value * dt
-  return previous + min(reach, max(-reach, commanded - previous))
-}
-
 /** Every water force of the step at the body's present motion, and the resistances, into the workspace's sums. */
-const waterForces = (
-  hull: PreparedHull,
-  state: Float64Array,
-  input: HullStepInput,
-  blade: number,
-  resistance: Float64Array,
-): void => {
-  const { environment, tick, dt } = input
+const waterForces = (hull: PreparedHull, state: Float64Array, input: HullStepInput, resistance: Float64Array): void => {
+  const { environment, tick, dt, controls } = input
   const { waterDensity: density, gravity, waterKinematicViscosity: viscosity } = environment.constants
   const { sums } = hull.workspace
   resetSums(sums)
   stationKinematics(hull, state, environment, tick)
-  buoyancy(hull, density, gravity)
+  buoyancy(hull, state[BODY.pitch] ?? 0, density, gravity)
   verticalForces(hull, state, dt, density, gravity)
-  lateralForces(hull, state, blade, dt, density, gravity)
+  lateralForces(hull, state, controls.rudderFrom, controls.rudderTo, dt, density, gravity)
   const u = state[BODY.u] ?? 0
-  resistance[0] = friction(u, sums.wetted, hull.lines.waveDrag.length, density, viscosity)
-  resistance[1] = waveDrag(u, hull.lines.waveDrag, hull.lines.mass, gravity)
+  const table = hull.block.waveDrag
+  resistance[0] = friction(u, sums.wetted, table.length, density, viscosity)
+  resistance[1] = waveDrag(u, table, hull.load.mass, gravity)
 }
 
 const writeReadout = (sums: Sums, friction: number, wave: number, out: Float64Array): void => {
@@ -208,21 +187,22 @@ export const stepHull = (
 ): void => {
   const { dt, wrench, environment } = input
   const { waterDensity: density, gravity } = environment.constants
-  const { lines, layout } = hull
+  const { load, layout } = hull
   const { sums, resistance, solution } = hull.workspace
-  const blade = bladeAngle(state, input.controls.rudder, dt)
-  waterForces(hull, state, input, blade, resistance)
+  waterForces(hull, state, input, resistance)
   const rf = resistance[0] ?? 0
   const rw = resistance[1] ?? 0
 
-  const mass = lines.mass
-  const { roll: kRoll, pitch: kPitch, yaw: kYaw } = lines.radiiOfGyration
+  // The inertia tensor in (roll, pitch, yaw) = (x, y, z): its xz product couples roll with yaw in the lateral solve; the
+  // xy and yz products would couple pitch, which is solved with heave apart, and only a load off the centreplane has them.
+  const { mass, inertia } = load
   const u = state[BODY.u] ?? 0
   const v = state[BODY.v] ?? 0
   const w = state[BODY.w] ?? 0
   const r = state[BODY.yawRate] ?? 0
   const q = state[BODY.pitchRate] ?? 0
   const pitch = state[BODY.pitch] ?? 0
+  const attack = pitchFromDesign(hull, state)
 
   // Sway, yaw, roll; the levelled axes turn with yaw, hence -m u r.
   const f1 = sums.side + sums.buoyancyY + wrench.force[1] - mass * u * r
@@ -232,9 +212,9 @@ export const stepHull = (
     mass + sums.m11,
     sums.m12,
     sums.m13,
-    mass * kYaw * kYaw + sums.m22,
-    sums.m23,
-    mass * kRoll * kRoll + sums.m33,
+    inertia.zz + sums.m22,
+    inertia.xz + sums.m23,
+    inertia.xx + sums.m33,
     f1 * dt + sums.b1,
     f2 * dt + sums.b2,
     f3 * dt + sums.b3,
@@ -245,7 +225,7 @@ export const stepHull = (
   const dp = solution[2] ?? 0
 
   // Heave and pitch in total momentum: (M + h33) w' + h35 q' + Pex = M w + (the water's impulse last step) + F dt.
-  const pitchInertia = mass * kPitch * kPitch
+  const pitchInertia = inertia.yy
   const heave = sums.heave + sums.bladeHeave + sums.buoyancyZ - mass * gravity + wrench.force[2]
   const pitchMoment = sums.pitch + sums.bladePitch + sums.buoyancyPitch + wrench.moment[1]
   const impulse = density * (state[layout.waterImpulse] ?? 0)
@@ -261,7 +241,7 @@ export const stepHull = (
   const impulseNew = sums.h33 * wNew + sums.h35 * qNew + sums.impulse
   advanceMemory(hull, state, wNew, qNew, dt)
   // The dynamic vertical force acts square to the hull's axis, so a pitched hull feels part of it fore and aft.
-  const surgeOfHeave = (-(impulseNew - impulse) / dt + sums.heaveDamping) * sin(pitch)
+  const surgeOfHeave = (-(impulseNew - impulse) / dt + sums.heaveDamping) * sin(attack)
   state[layout.waterImpulse] = impulseNew / density
   state[layout.waterImpulse + 1] = (sums.h35 * wNew + sums.h55 * qNew + sums.impulsePitch) / density
 
@@ -281,15 +261,14 @@ export const stepHull = (
   state[BODY.z] = (state[BODY.z] ?? 0) + wNew * dt
   state[BODY.roll] = (state[BODY.roll] ?? 0) + (state[BODY.rollRate] ?? 0) * dt
   state[BODY.pitch] = pitch + qNew * dt
-  state[BODY.rudder] = blade
   advancePosition(state, dt)
   if (readout !== undefined) writeReadout(sums, rf, rw, readout)
 }
 
 /**
  * The captive rig: the body is held to the prescribed motion, as a towing carriage holds a model, while the water's
- * state advances; the forces are read out and the body does not respond. The blade follows the controls as in a free
- * step.
+ * state advances; the forces are read out and the body does not respond. The blade turns as the controls say, as in a
+ * free step.
  */
 export const towHull = (
   hull: PreparedHull,
@@ -301,7 +280,6 @@ export const towHull = (
   const { dt } = input
   const { layout } = hull
   const { sums, resistance } = hull.workspace
-  const blade = bladeAngle(state, input.controls.rudder, dt)
   state[BODY.u] = motion.velocity[0]
   state[BODY.v] = motion.velocity[1]
   state[BODY.w] = motion.velocity[2]
@@ -311,7 +289,7 @@ export const towHull = (
   state[BODY.roll] = motion.roll
   state[BODY.pitch] = motion.pitch
   state[BODY.z] = motion.height
-  waterForces(hull, state, input, blade, resistance)
+  waterForces(hull, state, input, resistance)
   const density = input.environment.constants.waterDensity
   const q = motion.rates[1]
   const w = motion.velocity[2]
@@ -320,7 +298,6 @@ export const towHull = (
   state[layout.waterImpulse + 1] = (sums.h35 * w + sums.h55 * q + sums.impulsePitch) / density
   applySliceImpulses(hull, state, 0, 0, 0)
   advanceWater(hull, state, motion.velocity[0] * dt)
-  state[BODY.rudder] = blade
   advancePosition(state, dt)
   if (readout !== undefined) writeReadout(sums, resistance[0] ?? 0, resistance[1] ?? 0, readout)
 }

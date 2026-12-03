@@ -16,7 +16,6 @@ Decided by the owner on 2026-10-24 in the build step 1 retrospective ([#26](http
 - Superseded: ADR 0001's "under a 5 ms GPU budget at 1440p on an RTX 4060 class card"; ADR 0007's comparison against the hero boat's 1 ms; ADR 0008's 2 ms rig budget and the step 6 choice framed against it; and the render-ocean v1 resolution's ocean 2.0 ms split (FFT with post and mips 0.6, surface 1.0, foam 0.2, margin 0.2, ships and scene 3 ms, sky and tone mapping 0.3) on [#23](https://github.com/nipatiitti/luovi/issues/23). ADR 0011 already measures nothing on the GPU and is unchanged. Each amended ADR carries a note pointing here.
 - A benchmark that logs a cost keeps logging it; no benchmark gate fails on milliseconds.
 - GPU timestamp queries stay in `tool-scenario` as a profiling aid.
-- The design doc's budget passages are corrections for the design doc corrections work.
 
 ## Status note, 2026-11-17
 

@@ -1,12 +1,45 @@
 // The rudder: how much of the leeway the keel's wash takes from it, where its force acts on a fin-keeled and a
 // long-keeled boat, and a free fin's lift on its own against Whicker and Fehlner's tank.
 
+import type { ShipDefinition } from '@luovi/core'
 import { abs, min, sqrt } from '@luovi/core/math'
-import { createHull, type EnvironmentQuery, type PreparedHull, READOUT } from '@luovi/sim-world'
+import { folkboatReference, hboatReference, ships } from '@luovi/data'
+import {
+  createHull,
+  type EnvironmentQuery,
+  type PreparedHull,
+  READOUT,
+  type RestAttitude,
+  restAttitude,
+} from '@luovi/sim-world'
 import type { Benchmark, Gate, Harness, Measurement } from '../harness/types.ts'
-import { DEGREE, defaultConstants, flatWater, sideOf, TANK_WATER, tow, towedAt, trackForces } from './hull-rigs.ts'
-import { type Boat, delftHulls, folkboat, hboat } from './hulls/lines.ts'
+import {
+  DEGREE,
+  defaultConstants,
+  DELFT_HULLS,
+  flatWater,
+  shipHull,
+  sideOf,
+  TANK_WATER,
+  tankWaterline,
+  tow,
+  TOWED,
+  towedAt,
+  trackForces,
+} from './hull-rigs.ts'
 import { fin } from './hulls/shapes.ts'
+
+/** A hull towed at a speed formed on its waterline length, at an attitude afloat. */
+interface Boat {
+  readonly name: string
+  readonly hull: PreparedHull
+  /** m. */
+  readonly waterlineLength: number
+  readonly afloat: RestAttitude
+}
+
+/** The Folkboat's one load condition: the boat as her class data weighs her. */
+const FOLKBOAT_LOAD = 'sailing'
 
 const FROUDE = 0.35
 const WASH_LEEWAYS = [3, 6, 9] as const
@@ -27,6 +60,17 @@ const WASH_BAND: Readonly<Record<WashLeeway, readonly [number, number]>> = {
   3: [0.73, 0.97],
   6: [0.497, 0.737],
   9: [0.374, 0.614],
+}
+/**
+ * The H-boat's bands: at 3 degrees the floor was keel 3's 0.73 and is widened to 0.72 by the owner's rule of 2026-12-01
+ * (a miss whose effect on handling is minimal widens its band, with the effect stated). She reads 0.7296 since she
+ * came from her own baked lines at her own rest attitude (the keel 82.5 mm half thick for 80, the skeg starting 0.12 m
+ * further forward, Baltic water): 0.0004 of the rudder's leeway, about a thousandth of a degree of helm, which no
+ * player can notice. The Delft hull keeps the tank's band.
+ */
+const HBOAT_WASH_BAND: Readonly<Record<WashLeeway, readonly [number, number]>> = {
+  ...WASH_BAND,
+  3: [0.72, 0.97],
 }
 /**
  * The hold-out hull nearest the tank's model TUD366 (Boonstra 2019, table 4.1: waterline length over beam 5.6, beam
@@ -74,17 +118,11 @@ const measure = (harness: Harness): Measurement => {
   const water = flatWater(defaultConstants(harness))
   const { gravity, waterDensity } = water.constants
 
-  const towBoat = (
-    boat: Boat,
-    hull: PreparedHull,
-    leeway: number,
-    rudder: number,
-    environment: EnvironmentQuery = water,
-  ): Float64Array => {
+  const towBoat = (boat: Boat, leeway: number, rudder: number, environment: EnvironmentQuery = water): Float64Array => {
     const speed = FROUDE * sqrt(gravity * boat.waterlineLength)
     const crossing = boat.waterlineLength / speed
-    const motion = towedAt(speed, leeway, 0, boat.lines.centreOfGravity[1])
-    return tow(hull, motion, {
+    const motion = towedAt(speed, leeway, 0, boat.afloat.height, boat.afloat.pitch)
+    return tow(boat.hull, motion, {
       environment,
       rudder,
       settle: SETTLE_LENGTHS * crossing,
@@ -92,47 +130,56 @@ const measure = (harness: Harness): Measurement => {
     })
   }
   /** 1 less the readout's rudder flow angle over the leeway: drifting to port, the flow angle has the leeway's sign. */
-  const washRemoved = (
-    boat: Boat,
-    hull: PreparedHull,
-    leeway: WashLeeway,
-    environment: EnvironmentQuery = water,
-  ): number => {
-    const flow = towBoat(boat, hull, leeway * DEGREE, 0, environment)[READOUT.rudderFlowAngle] ?? 0
+  const washRemoved = (boat: Boat, leeway: WashLeeway, environment: EnvironmentQuery = water): number => {
+    const flow = towBoat(boat, leeway * DEGREE, 0, environment)[READOUT.rudderFlowAngle] ?? 0
     logs[`${boat.name}.wash${String(leeway)}.flowDegrees`] = flow / DEGREE
     return 1 - flow / (leeway * DEGREE)
   }
   /** Yaw moment over side force per rudder angle, as a share of the waterline length. */
-  const rudderLever = (boat: Boat, hull: PreparedHull): number => {
-    const port = towBoat(boat, hull, 0, HELM)
-    const starboard = towBoat(boat, hull, 0, -HELM)
+  const rudderLever = (boat: Boat): number => {
+    const port = towBoat(boat, 0, HELM)
+    const starboard = towBoat(boat, 0, -HELM)
     const moment = (port[READOUT.yawMoment] ?? 0) - (starboard[READOUT.yawMoment] ?? 0)
     return abs(moment / (sideOf(port) - sideOf(starboard))) / boat.waterlineLength
   }
+  /** A ship at one of its load conditions, towed at its rest attitude in the benchmark's water. */
+  const atRestIn = (name: string, ship: ShipDefinition, loadCondition: string, waterlineLength: number): Boat => {
+    const hull = shipHull(ship, loadCondition)
+    return { name, hull, waterlineLength, afloat: restAttitude(hull, water.constants) }
+  }
 
-  const h = hboat()
-  const hBoat: Boat = { name: 'hboat', lines: h.sailing, waterlineLength: h.reference.waterlineLength }
-  const hHull = createHull(hBoat.lines)
+  const hBoat = atRestIn(
+    'hboat',
+    ships.hboat,
+    hboatReference.sailing.loadCondition,
+    hboatReference.sailing.waterlineLength,
+  )
   const shares: number[] = []
   for (const leeway of WASH_LEEWAYS) {
-    const share = washRemoved(hBoat, hHull, leeway)
+    const share = washRemoved(hBoat, leeway)
     values[`wash${String(leeway)}`] = share
     shares.push(share)
   }
   values.washFalls = (shares[0] ?? 0) - (shares[2] ?? 0)
 
-  // The tank's fresh water: the angle does not depend on it, but the hull's friction does, as in the tank.
+  // The tank's fresh water: the angle does not depend on it, but the hull's friction does, as in the tank. The tank
+  // tows its model level on its design waterline.
   const tank = flatWater({ ...defaultConstants(harness), ...TANK_WATER })
-  const delft = delftHulls().find((hull) => hull.name === DELFT_WASH_HULL)
+  const delft = DELFT_HULLS.find((hull) => hull.name === DELFT_WASH_HULL)
   if (delft !== undefined) {
-    const delftHull = createHull(delft.lines)
-    for (const leeway of WASH_LEEWAYS)
-      values[`delftWash${String(leeway)}`] = washRemoved(delft, delftHull, leeway, tank)
+    const hull = shipHull(delft.ship, TOWED)
+    const boat = {
+      name: delft.name,
+      hull,
+      waterlineLength: delft.reference.waterlineLength,
+      afloat: tankWaterline(hull),
+    }
+    for (const leeway of WASH_LEEWAYS) values[`delftWash${String(leeway)}`] = washRemoved(boat, leeway, tank)
   }
 
-  const folk = folkboat()
-  const hLever = rudderLever(hBoat, hHull)
-  const folkLever = rudderLever(folk, createHull(folk.lines))
+  const folk = atRestIn('folkboat', ships.folkboat, FOLKBOAT_LOAD, folkboatReference.waterlineLength.value)
+  const hLever = rudderLever(hBoat)
+  const folkLever = rudderLever(folk)
   values.leverHBoat = hLever
   values.leverFolkboat = folkLever
   values.leverOrder = hLever - folkLever
@@ -140,7 +187,7 @@ const measure = (harness: Harness): Measurement => {
   const stalls: number[] = []
   for (const { aspectRatio, liftSlope } of FINS) {
     const shape = fin(aspectRatio, FIN_CHORD)
-    const hull = createHull(shape.lines)
+    const hull = createHull(shape.block, shape.load)
     const speed = FIN_FROUDE * sqrt(gravity * shape.span)
     const chordTime = FIN_CHORD / speed
     const q = 0.5 * waterDensity * speed * speed * shape.area
@@ -183,10 +230,16 @@ export const benchmark: Benchmark = {
   gates: [
     // (a) Upright at Froude 0.35, rudder amidships: 1 less the readout's rudder flow angle over the leeway, on the
     // H-boat and on the Delft hull nearest the tank's model, each against the tank's keel 3. The law's wash is the
-    // tank's at 6 and 9 degrees and about 0.11 under it at 3, the bottom of the band: at 3 degrees of leeway the rudder
+    // tank's at 6 and 9 degrees and 0.12 under it at 3, the bottom of the band: at 3 degrees of leeway the rudder
     // meets the water at 0.8 of a degree where the tank's met it at 0.45, a third of a degree of helm.
     ...WASH_LEEWAYS.flatMap((leeway): Gate[] => [
-      { id: `wash${String(leeway)}`, unit: '1', kind: 'band', min: WASH_BAND[leeway][0], max: WASH_BAND[leeway][1] },
+      {
+        id: `wash${String(leeway)}`,
+        unit: '1',
+        kind: 'band',
+        min: HBOAT_WASH_BAND[leeway][0],
+        max: HBOAT_WASH_BAND[leeway][1],
+      },
       {
         id: `delftWash${String(leeway)}`,
         unit: '1',

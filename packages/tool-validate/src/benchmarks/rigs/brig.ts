@@ -27,6 +27,12 @@ const canvas = {
 }
 const boltRope = cited(4.0e5, 'Estimate: the leech bolt rope, hemp as the running rigging')
 const hand = cited(0.5, 'Estimate: a watch hauling a brace, half a metre a second')
+const yardarm = cited(0, 'Tunnel article: the yardarm is in the yard mass')
+const clew = cited(2, 'Tunnel article: a clew cringle with its blocks, chosen of the order of a small square-rigger')
+const leechMass = cited(0.3, 'Tunnel article: a hemp bolt rope of about 20 mm, chosen')
+/** Running rigging whose range the benchmarks never reach the ends of. */
+const braceRange = 'Tunnel article: wide enough to brace the yard either way; at rest square'
+const sheetRange = 'Tunnel article: wide enough for every trim the benchmarks set; at rest the clew below its yardarm'
 
 const length = (dx: number, dy: number, dz: number): number => Math.sqrt(dx * dx + dy * dy + dz * dz)
 /** Cloth across this width cut for a tenth of belly: an arc's length, 1 + 8/3 of the camber squared. */
@@ -72,17 +78,27 @@ const mast = (name: string, x: number): RigDefinitionInput => {
       { id: id('Head'), kind: 'hull', position: [x, 0, 20] },
       { id: id('CourseTruss'), kind: 'hull', position: [x + TRUSS, 0, COURSE_YARD] },
       { id: id('TopsailTruss'), kind: 'hull', position: [x + TRUSS, 0, TOPSAIL_YARD] },
-      { id: id('CourseYardPort'), kind: 'free', position: [x + TRUSS, HALF_COURSE_YARD, COURSE_YARD], mass: 0 },
-      { id: id('CourseYardStarboard'), kind: 'free', position: [x + TRUSS, -HALF_COURSE_YARD, COURSE_YARD], mass: 0 },
-      { id: id('TopsailYardPort'), kind: 'free', position: [x + TRUSS, HALF_TOPSAIL_YARD, TOPSAIL_YARD], mass: 0 },
+      { id: id('CourseYardPort'), kind: 'free', position: [x + TRUSS, HALF_COURSE_YARD, COURSE_YARD], mass: yardarm },
+      {
+        id: id('CourseYardStarboard'),
+        kind: 'free',
+        position: [x + TRUSS, -HALF_COURSE_YARD, COURSE_YARD],
+        mass: yardarm,
+      },
+      {
+        id: id('TopsailYardPort'),
+        kind: 'free',
+        position: [x + TRUSS, HALF_TOPSAIL_YARD, TOPSAIL_YARD],
+        mass: yardarm,
+      },
       {
         id: id('TopsailYardStarboard'),
         kind: 'free',
         position: [x + TRUSS, -HALF_TOPSAIL_YARD, TOPSAIL_YARD],
-        mass: 0,
+        mass: yardarm,
       },
-      { id: id('ClewPort'), kind: 'free', position: [x + TRUSS, HALF_FOOT, CLEW_HEIGHT], mass: 2 },
-      { id: id('ClewStarboard'), kind: 'free', position: [x + TRUSS, -HALF_FOOT, CLEW_HEIGHT], mass: 2 },
+      { id: id('ClewPort'), kind: 'free', position: [x + TRUSS, HALF_FOOT, CLEW_HEIGHT], mass: clew },
+      { id: id('ClewStarboard'), kind: 'free', position: [x + TRUSS, -HALF_FOOT, CLEW_HEIGHT], mass: clew },
       { id: id('BraceLeadPort'), kind: 'hull', position: [x + BRACE_LEAD[0], BRACE_LEAD[1], BRACE_LEAD[2]] },
       { id: id('BraceLeadStarboard'), kind: 'hull', position: [x + BRACE_LEAD[0], -BRACE_LEAD[1], BRACE_LEAD[2]] },
       { id: id('SheetLeadPort'), kind: 'hull', position: [x - 4, 4.6, 2] },
@@ -91,21 +107,27 @@ const mast = (name: string, x: number): RigDefinitionInput => {
       { id: id('TackLeadStarboard'), kind: 'hull', position: [x + 5, -4.4, 2] },
     ],
     spars: [
-      { id: id('Mast'), heel: id('Heel'), tip: id('Head'), mass: 600, diameter: 0.3 },
+      {
+        id: id('Mast'),
+        heel: id('Heel'),
+        tip: id('Head'),
+        mass: cited(600, 'Tunnel article: a mast fixed to the hull, whose mass nothing reads'),
+        diameter: cited(0.3, 'Tunnel article: a lower mast of a small square-rigger, chosen'),
+      },
       {
         id: id('CourseYard'),
         heel: id('CourseYardStarboard'),
         tip: id('CourseYardPort'),
-        mass: 80,
-        diameter: 0.15,
+        mass: cited(80, 'Tunnel article: a course yard of a small square-rigger, chosen'),
+        diameter: cited(0.15, 'Tunnel article: a course yard of a small square-rigger, chosen'),
         pivot: { node: id('CourseTruss'), at: 0.5 },
       },
       {
         id: id('TopsailYard'),
         heel: id('TopsailYardStarboard'),
         tip: id('TopsailYardPort'),
-        mass: 50,
-        diameter: 0.12,
+        mass: cited(50, 'Tunnel article: a topsail yard of a small square-rigger, chosen'),
+        diameter: cited(0.12, 'Tunnel article: a topsail yard of a small square-rigger, chosen'),
         pivot: { node: id('TopsailTruss'), at: 0.5 },
       },
     ],
@@ -158,8 +180,8 @@ const mast = (name: string, x: number): RigDefinitionInput => {
           a1: id('CourseYardStarboard'),
           b1: id('CourseYardPort'),
         },
-        edgeA: { attach: 'free', length: courseLeech, stiffness: boltRope, linearMass: 0.3 },
-        edgeB: { attach: 'free', length: courseLeech, stiffness: boltRope, linearMass: 0.3 },
+        edgeA: { attach: 'free', length: courseLeech, stiffness: boltRope, linearMass: leechMass },
+        edgeB: { attach: 'free', length: courseLeech, stiffness: boltRope, linearMass: leechMass },
         girths: [
           { at: 0, length: bellied(2 * HALF_FOOT) },
           { at: 1, length: 2 * HALF_COURSE_YARD },
@@ -175,8 +197,8 @@ const mast = (name: string, x: number): RigDefinitionInput => {
           a1: id('TopsailYardStarboard'),
           b1: id('TopsailYardPort'),
         },
-        edgeA: { attach: 'free', length: topsailLeech, stiffness: boltRope, linearMass: 0.3 },
-        edgeB: { attach: 'free', length: topsailLeech, stiffness: boltRope, linearMass: 0.3 },
+        edgeA: { attach: 'free', length: topsailLeech, stiffness: boltRope, linearMass: leechMass },
+        edgeB: { attach: 'free', length: topsailLeech, stiffness: boltRope, linearMass: leechMass },
         girths: [
           { at: 0, length: bellied(2 * HALF_COURSE_YARD) },
           { at: 1, length: 2 * HALF_TOPSAIL_YARD },
@@ -185,14 +207,46 @@ const mast = (name: string, x: number): RigDefinitionInput => {
       },
     ],
     controls: [
-      { id: id('CourseBracePort'), min: 6, max: 18, rest: squareCourse.port, rate: hand },
-      { id: id('CourseBraceStarboard'), min: 6, max: 18, rest: squareCourse.starboard, rate: hand },
-      { id: id('TopsailBracePort'), min: 10, max: 22, rest: squareTopsail.port, rate: hand },
-      { id: id('TopsailBraceStarboard'), min: 10, max: 22, rest: squareTopsail.starboard, rate: hand },
-      { id: id('SheetPort'), min: 2, max: 12, rest: 4.7, rate: hand },
-      { id: id('SheetStarboard'), min: 2, max: 12, rest: 4.7, rate: hand },
-      { id: id('TackPort'), min: 2, max: 12, rest: 6, rate: hand },
-      { id: id('TackStarboard'), min: 2, max: 12, rest: 6, rate: hand },
+      {
+        id: id('CourseBracePort'),
+        kind: 'line',
+        min: 6,
+        max: 18,
+        rest: squareCourse.port,
+        src: braceRange,
+        rate: hand,
+      },
+      {
+        id: id('CourseBraceStarboard'),
+        kind: 'line',
+        min: 6,
+        max: 18,
+        rest: squareCourse.starboard,
+        src: braceRange,
+        rate: hand,
+      },
+      {
+        id: id('TopsailBracePort'),
+        kind: 'line',
+        min: 10,
+        max: 22,
+        rest: squareTopsail.port,
+        src: braceRange,
+        rate: hand,
+      },
+      {
+        id: id('TopsailBraceStarboard'),
+        kind: 'line',
+        min: 10,
+        max: 22,
+        rest: squareTopsail.starboard,
+        src: braceRange,
+        rate: hand,
+      },
+      { id: id('SheetPort'), kind: 'line', min: 2, max: 12, rest: 4.7, src: sheetRange, rate: hand },
+      { id: id('SheetStarboard'), kind: 'line', min: 2, max: 12, rest: 4.7, src: sheetRange, rate: hand },
+      { id: id('TackPort'), kind: 'line', min: 2, max: 12, rest: 6, src: sheetRange, rate: hand },
+      { id: id('TackStarboard'), kind: 'line', min: 2, max: 12, rest: 6, src: sheetRange, rate: hand },
     ],
   }
 }

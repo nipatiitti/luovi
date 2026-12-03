@@ -3,6 +3,9 @@ name: ci
 on:
   push:
   pull_request:
+  # The full benchmark tier, nightly on main (ADR 0010).
+  schedule:
+    - cron: '0 2 * * *'
 
 jobs:
   check:
@@ -25,12 +28,20 @@ jobs:
       - run: pnpm format:check
       - run: pnpm boundaries
       - run: pnpm unused
+      # Every baked ship and the ships index must be what the bake writes from the authored sources (ADR 0009). One OS
+      # is enough: the bake runs on core's deterministic math, which gives the same bits on every engine and OS by
+      # contract, and the engine benchmarks of the validate job prove that math across engines on every push.
+      - if: matrix.os == 'ubuntu-latest'
+        run: pnpm bake:check
 
-  # The quick tier in Node and in the three browser engines. One OS is enough: the engines are compared with each
-  # other inside the run, and Playwright's Linux builds carry the same JavaScript engines as the macOS ones.
+  # The quick tier in Node and in the three browser engines on every push and pull request, and with it the full tier
+  # on a push to main and nightly (ADR 0010). One OS is enough: the engines are compared with each other inside the
+  # run, and Playwright's Linux builds carry the same JavaScript engines as the macOS ones.
   validate:
     needs: check
     runs-on: ubuntu-latest
+    env:
+      TIER: ${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--full' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -40,7 +51,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @luovi/tool-validate exec playwright install --with-deps chromium webkit firefox
-      - run: pnpm validate --engines
+      - run: pnpm validate --engines $TIER
       - if: always()
         uses: actions/upload-artifact@v4
         with:

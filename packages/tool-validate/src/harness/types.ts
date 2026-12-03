@@ -1,4 +1,13 @@
-import type { EffectiveScenario, EnvironmentQuery, SeaDescription, StateLayout } from '@luovi/sim-world'
+import type {
+  AppliedInput,
+  EffectiveScenario,
+  EnvironmentQuery,
+  Input,
+  SeaDescription,
+  Snapshot,
+  StateLayout,
+  WorldShip,
+} from '@luovi/sim-world'
 
 // The benchmark contract (ADR 0010, spec #26): a module per id with static gates, measured
 // through the harness only. Gates are static so a reader sees every target without running.
@@ -67,7 +76,17 @@ export interface Harness {
   readonly state: Float64Array
   readonly derived: Float64Array
   readonly layout: StateLayout
+  /** The world's ships in scenario order, each with her regions, her controls and her load report. */
+  readonly ships: readonly WorldShip[]
   readonly effectiveScenario: EffectiveScenario
+  /** Every input the world has applied so far, stamped with its tick. */
+  readonly inputs: readonly AppliedInput[]
+  /** Schedules an input on the world (World.applyInput); throws ContractError for one it refuses. */
+  applyInput(input: Input): AppliedInput
+  /** The world as it stands, to resume from. */
+  snapshot(): Snapshot
+  /** Replaces the world with one resumed from a snapshot, which continues bit for bit. */
+  resume(snapshot: Snapshot): void
   /** hashState over the world's state buffer. */
   hash(): number
   readBinary: (url: URL) => Promise<ArrayBuffer>

@@ -4,19 +4,15 @@
   "ignoreExportsUsedInFile": { "interface": true, "type": true },
   "workspaces": {
     ".": { "entry": ["scripts/*.js"] },
+    // tool-bake finds each ship by its directory under src/ships and imports its authored ship.ts by path (ADR 0009);
+    // nothing imports it by name.
+    "packages/data": { "entry": ["src/ships/*/authored/ship.ts"] },
+    // The CLI that `pnpm bake` runs, and the worker it starts by URL for each ship.
+    "packages/tool-bake": { "entry": ["src/cli.ts", "src/worker.ts"] },
     "packages/tool-validate": {
       // The CLI that `pnpm validate` runs, the explicit benchmark list, and the browser page that run-browsers.ts
       // hands to Vite by URL rather than by import.
       "entry": ["src/cli.ts", "src/benchmarks/index.ts", "src/engines/page.ts"],
-    },
-    // render-ship is still empty: it declares its layer's workspace dependencies ahead of using them, and its dependent
-    // declares it ahead of importing it. .dependency-cruiser.cjs already polices which edges may exist. Drop the ignore
-    // once the package has code.
-    "packages/render-ship": { "ignoreDependencies": ["@luovi/core", "@luovi/sim-world"] },
-    "packages/tool-scenario": {
-      "ignoreDependencies": ["@luovi/render-ship"],
-      // Step 2 scaffolding (ADR 0003): the keyboard driver lands before the page binds keys to it.
-      "entry": ["src/lib/host/keyboard.ts"],
     },
   },
 }

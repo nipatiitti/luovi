@@ -16,3 +16,11 @@ Decided by the bake pipeline ticket ([#10](https://github.com/nipatiitti/luovi/i
 - The authored schema is a Valibot schema in `core` beside the contract, unversioned: the bake and the authored data move together in one commit.
 - The `data` package imports `core` as types only; nothing else. The lint rule's simulation file set extends to `tool-bake` so it cannot reach `Math`.
 - A scenario names a ship by id alone.
+
+## Amendment, 2026-12-01: the baked form and wave drag
+
+Decided with the ship definition contract, version 2, recorded in [ADR 0016](0016-one-authored-source-per-ship-baked-into-contract-v2.md).
+
+- The baked form is the hull block's stations (the half outline per station, bow first) and blades, not section stacks for one triangulation in `core`: `sim-hull` prepares its section tables from the stations, and `render-ship` triangulates the same stations and blades for the picture.
+- The bake computes each ship's wave drag table by the slice method (ADR 0014) from its stations at the design flotation, where its design load floats upright at rest (ADR 0016), so no ship carries a curve hand-carried from elsewhere. It is still no cache: the table is contract content, as the stations are.
+- The rig is authored in the contract's own vocabulary and baked as it is, and so are its tunings: fixed line lengths and control rests. This replaces the consequence above that kept Loos gauge readings raw for the bake to convert: the rig has no shrouds for a gauge's tension to act on, so no reading is authored and no gauge chart is in the shared tables until it does (ADR 0015, Open).

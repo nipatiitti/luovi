@@ -1,20 +1,35 @@
-// What the hull benchmarks share: the waters a hull is run in (flat, and one regular deep-water wave the scenario
-// contract cannot make, since it makes spectral seas only), the captive tow run to a steady state, the free run, the
-// release at rest, and the reading of a decaying oscillation.
+// What the hull benchmarks share: a ship's hull prepared at one of its load conditions, the waters a hull is run in
+// (flat, and one regular deep-water wave the scenario contract cannot make, since it makes spectral seas only), the
+// captive tow run to a steady state, the free run with the helm slewed at the ship's own rate, the start at rest, and
+// the reading of a decaying oscillation.
 
-import { TICKS_PER_SECOND } from '@luovi/core'
-import { abs, cos, exp, floor, log, max, min, PI, round, sin, sqrt, TWO_PI } from '@luovi/core/math'
+import { resolveLoad, type ShipDefinition, TICKS_PER_SECOND } from '@luovi/core'
+import { abs, cos, exp, floor, log, max, min, PI, round, sin, sqrt, tan, TWO_PI } from '@luovi/core/math'
 import {
+  type DelftReference,
+  delftSysser6Reference,
+  delftSysser20Reference,
+  delftSysser33Reference,
+  ships,
+  towingTankWater,
+} from '@luovi/data'
+import {
+  attitudeOf,
   type CaptiveMotion,
+  createHull,
   createHullState,
   type EnvironmentQuery,
+  type HullStart,
   type PreparedHull,
   READOUT,
   READOUT_LENGTH,
+  type RestAttitude,
+  restAttitude,
   SECTION,
   SECTION_STRIDE,
   stepHull,
   towHull,
+  waterlineOf,
   type Wrench,
 } from '@luovi/sim-world'
 import type { Harness } from '../harness/types.ts'
@@ -30,8 +45,46 @@ export const KNOT = 1852 / 3600
  */
 export const SUBSTEPS = 4
 
+/** A ship's hull block floating one of its load conditions, as the world will float it. */
+export const shipHull = (ship: ShipDefinition, loadCondition: string): PreparedHull =>
+  createHull(ship.hull, resolveLoad(ship, loadCondition))
+
+/** rad/s: the rate the ship's helm turns its blade at, the definition's pivot control's. */
+export const helmRate = (ship: ShipDefinition): number => {
+  const helm = ship.controls.find((control) => control.kind === 'pivot')
+  if (helm === undefined) throw new Error(`${ship.id} has no helm`)
+  return helm.rate.value
+}
+
+/** A Delft hull as the benchmarks tow it: the ship, its tank runs and the name its gates go by. */
+export interface DelftHull {
+  readonly name: string
+  readonly ship: ShipDefinition
+  readonly reference: DelftReference
+}
+
+/** Three hold-out hulls of the Delft series: narrow (Sysser 6), typical (20) and wide and shallow (33). */
+export const DELFT_HULLS: readonly DelftHull[] = [
+  { name: 'sys6', ship: ships['delft-sysser-6'], reference: delftSysser6Reference },
+  { name: 'sys20', ship: ships['delft-sysser-20'], reference: delftSysser20Reference },
+  { name: 'sys33', ship: ships['delft-sysser-33'], reference: delftSysser33Reference },
+]
+
+/** A Delft hull's one load condition: the tank model. */
+export const TOWED = 'towed'
+
+/** Where the tank tows a Delft model: level on its design waterline, body z 0 of its lines. */
+export const tankWaterline = (hull: PreparedHull): RestAttitude => attitudeOf(hull, { z: 0, trim: 0 })
+
+/** A start at a rest attitude, at the world's origin. */
+export const startAt = (attitude: RestAttitude): HullStart => ({
+  position: [0, 0, attitude.height],
+  roll: attitude.roll,
+  pitch: attitude.pitch,
+})
+
 /** A scenario with no sea, no wind and no ships: loaded only for the water constants sim-world applies by default. */
-const CALM_SCENARIO = { version: 1, seed: 1, environment: { wind: { vector10m: [0, 0] }, depth: 60 }, ships: [] }
+const CALM_SCENARIO = { version: 2, seed: 1, environment: { wind: { vector10m: [0, 0] }, depth: 60 }, ships: [] }
 
 /** The scenario default water and air constants (Baltic water from @luovi/data), as sim-world applies them. */
 export const defaultConstants = (harness: Harness): EnvironmentQuery['constants'] => {
@@ -40,8 +93,11 @@ export const defaultConstants = (harness: Harness): EnvironmentQuery['constants'
   return { waterDensity, waterKinematicViscosity, airDensity, gravity }
 }
 
-/** Fresh water at 15 C, the towing tank's (ITTC 2011, 7.5-02-01-03): kg/m^3 and m^2/s. */
-export const TANK_WATER = { waterDensity: 999.1, waterKinematicViscosity: 1.1386e-6 } as const
+/** The towing tank's fresh water, kg/m^3 and m^2/s, as the query's constants name them. */
+export const TANK_WATER = {
+  waterDensity: towingTankWater.density.value,
+  waterKinematicViscosity: towingTankWater.kinematicViscosity.value,
+} as const
 
 /** Still water, no wind, deep: the query the captive and calm-water rigs run in. */
 export const flatWater = (constants: EnvironmentQuery['constants']): EnvironmentQuery => ({
@@ -104,7 +160,7 @@ const NO_WRENCH: Wrench = { force: [0, 0, 0], moment: [0, 0, 0] }
 
 export interface TowSetting {
   readonly environment: EnvironmentQuery
-  /** rad, the rudder's angle as BODY.rudder. */
+  /** rad, the turning blade's angle, held, as HullControls. */
   readonly rudder?: number
   /** s of tow before the average starts: long enough for the water under the hull to be replaced several times. */
   readonly settle: number
@@ -130,7 +186,7 @@ export const tow = (hull: PreparedHull, motion: CaptiveMotion, setting: TowSetti
   const sum = new Float64Array(READOUT_LENGTH)
   const settleSteps = round(setting.settle / dt)
   const averageSteps = max(1, round(setting.average / dt))
-  const controls = { rudder: setting.rudder ?? 0 }
+  const controls = { rudderFrom: setting.rudder ?? 0, rudderTo: setting.rudder ?? 0 }
   for (let i = 0; i < settleSteps + averageSteps; i += 1) {
     const tick = floor(i / substeps)
     towHull(hull, state, motion, { controls, wrench: NO_WRENCH, environment: setting.environment, tick, dt }, readout)
@@ -162,17 +218,11 @@ export const holdAt = (hull: PreparedHull, environment: EnvironmentQuery, motion
     hull,
     state,
     motion,
-    { controls: { rudder: 0 }, wrench: NO_WRENCH, environment, tick: 0, dt: 1 / 240 },
+    { controls: { rudderFrom: 0, rudderTo: 0 }, wrench: NO_WRENCH, environment, tick: 0, dt: 1 / 240 },
     readout,
   )
   return readout
 }
-
-// The bisections' brackets about the design attitude and their step counts, which leave an error far below a
-// millimetre and a hundredth of a degree.
-const HEIGHT_BRACKET = 0.6
-const TRIM_BRACKET = 6 * DEGREE
-const BISECTIONS = 40
 
 export interface Floating {
   /** m, the centre of gravity's height. */
@@ -184,39 +234,27 @@ export interface Floating {
 }
 
 /**
- * A hull held at a heel and left to find its own height and trim, as a free-trim righting arm is computed: the height
- * where buoyancy bears the weight, inside a search for the trim where the water's pitch moment is zero.
+ * A hull held at a heel and left to find its own height and trim, as a free-trim righting arm is computed (restAttitude
+ * with the heel held), and the water's forces there.
  */
 export const freeFloating = (hull: PreparedHull, environment: EnvironmentQuery, heel: number): Floating => {
-  const { mass, centreOfGravity } = hull.lines
-  const weight = mass * environment.constants.gravity
-  const at = (pitch: number): Floating => {
-    let low = centreOfGravity[1] - HEIGHT_BRACKET
-    let high = centreOfGravity[1] + HEIGHT_BRACKET
-    for (let k = 0; k < BISECTIONS; k += 1) {
-      const height = 0.5 * (low + high)
-      if ((holdAt(hull, environment, towedAt(0, 0, heel, height, pitch))[READOUT.buoyancy] ?? 0) > weight) low = height
-      else high = height
-    }
-    const height = 0.5 * (low + high)
-    return { height, pitch, readout: holdAt(hull, environment, towedAt(0, 0, heel, height, pitch)) }
-  }
-  let bowUp = -TRIM_BRACKET
-  let bowDown = TRIM_BRACKET
-  for (let k = 0; k < BISECTIONS; k += 1) {
-    const pitch = 0.5 * (bowUp + bowDown)
-    // A bow-down moment at this trim means the boat floats further bow down.
-    if ((at(pitch).readout[READOUT.pitchMoment] ?? 0) > 0) bowUp = pitch
-    else bowDown = pitch
-  }
-  return at(0.5 * (bowUp + bowDown))
+  const { height, pitch } = restAttitude(hull, environment.constants, { heel })
+  return { height, pitch, readout: holdAt(hull, environment, towedAt(0, 0, heel, height, pitch)) }
+}
+
+/** The helm through a run: the angle it is put to at time t since the run began, and the rate the blade follows it. */
+export interface Helm {
+  /** rad. */
+  readonly command: (t: number) => number
+  /** rad/s, the ship's pivot control's (helmRate). */
+  readonly rate: number
 }
 
 export interface RunSetting {
   readonly environment: EnvironmentQuery
   readonly seconds: number
-  /** The rudder angle at time t since the run began; zero when absent. */
-  readonly rudder?: (t: number) => number
+  /** Amidships and still when absent. The blade starts amidships and is slewed toward the command at the rate. */
+  readonly helm?: Helm
   /** The wrench at time t; none when absent. */
   readonly wrench?: (t: number, state: Float64Array) => Wrench
   /** Called after every step with the time since the run began. */
@@ -233,10 +271,17 @@ export const freeRun = (hull: PreparedHull, state: Float64Array, setting: RunSet
   const steps = round(setting.seconds / dt)
   const readout = new Float64Array(READOUT_LENGTH)
   const firstTick = setting.firstTick ?? 0
+  const { helm } = setting
+  let blade = 0
   for (let i = 0; i < steps; i += 1) {
     const t = i * dt
+    // The helm slews the blade toward its command as the world slews a pivot control, so a jump in the command turns
+    // the blade by the same amount in a step whatever the step's length.
+    const from = blade
+    const reach = (helm?.rate ?? 0) * dt
+    blade = helm === undefined ? 0 : from + min(reach, max(-reach, helm.command(t) - from))
     const input = {
-      controls: { rudder: setting.rudder?.(t) ?? 0 },
+      controls: { rudderFrom: from, rudderTo: blade },
       wrench: setting.wrench?.(t, state) ?? NO_WRENCH,
       environment: setting.environment,
       tick: firstTick + floor(i / substeps),
@@ -249,15 +294,9 @@ export const freeRun = (hull: PreparedHull, state: Float64Array, setting: RunSet
   }
 }
 
-/** s a hull released at rest is left to settle before a run that needs it at equilibrium. */
-const SETTLE_SECONDS = 15
-
-/** A hull at rest at its own equilibrium: released at the design attitude and left to settle. */
-export const atRest = (hull: PreparedHull, environment: EnvironmentQuery): Float64Array => {
-  const state = createHullState(hull)
-  freeRun(hull, state, { environment, seconds: SETTLE_SECONDS })
-  return state
-}
+/** A hull started at its rest attitude in still water of these constants, heading east. */
+export const atRest = (hull: PreparedHull, constants: EnvironmentQuery['constants']): Float64Array =>
+  createHullState(hull, startAt(restAttitude(hull, constants)))
 
 export interface Decay {
   /** s. */
@@ -289,14 +328,17 @@ export const decayOf = (
 }
 
 /**
- * m^2, the immersed profile: the area of the hull, keel and rudder below the design waterline seen from the side, from
- * each prepared section's deepest point upright at the datum waterline.
+ * m^2, the immersed profile: the area of the hull, keel and rudder below the waterline seen from the side, from each
+ * prepared section's deepest point upright at an upright attitude.
  */
-export const profileArea = (hull: PreparedHull): number => {
+export const profileArea = (hull: PreparedHull, attitude: RestAttitude): number => {
   const { sections } = hull
   const n = sections.stationCount
+  // The surface's height above each station's datum point, measured upright as the law measures it.
+  const { z, trim } = waterlineOf(hull, attitude)
+  const level = Float64Array.from(sections.x, (x) => (z + x * tan(trim)) * cos(trim))
   const out = new Float64Array(n * SECTION_STRIDE)
-  sections.sample(new Float64Array(n), new Float64Array(n), out)
+  sections.sample(new Float64Array(n), level, out)
   let area = 0
   for (let i = 1; i < n; i += 1) {
     const depth = (out[i * SECTION_STRIDE + SECTION.depth] ?? 0) + (out[(i - 1) * SECTION_STRIDE + SECTION.depth] ?? 0)

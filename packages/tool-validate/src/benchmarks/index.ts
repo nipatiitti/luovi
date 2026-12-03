@@ -12,6 +12,7 @@ import { benchmark as hullSeaway } from './hull.seaway.ts'
 import { benchmark as hullSections } from './hull.sections.ts'
 import { benchmark as hullShip } from './hull.ship.ts'
 import { benchmark as hullSideForce } from './hull.side-force.ts'
+import { benchmark as hullWaveTable } from './hull.wave-table.ts'
 import { benchmark as bandHs } from './ocean.band-hs.ts'
 import { benchmark as spectrumLevels } from './ocean.spectrum-levels.ts'
 import { benchmark as tailVariance } from './ocean.tail-variance.ts'
@@ -19,9 +20,18 @@ import { benchmark as rigBrig } from './rig.brig.ts'
 import { benchmark as rigDeterminism } from './rig.determinism.ts'
 import { benchmark as rigGenoa } from './rig.genoa.ts'
 import { benchmark as rigHboat } from './rig.hboat.ts'
+import { benchmark as rigMass } from './rig.mass.ts'
 import { benchmark as rigSection } from './rig.section.ts'
 import { benchmark as rigSpinnaker } from './rig.spinnaker.ts'
 import { benchmark as rigSquare } from './rig.square.ts'
+import { benchmark as shipCloseHauled } from './ship.close-hauled.ts'
+import { benchmark as shipEngine } from './ship.engine.ts'
+import { benchmark as shipFleet } from './ship.fleet.ts'
+import { benchmark as shipReach } from './ship.reach.ts'
+import { benchmark as shipRest } from './ship.rest.ts'
+import { benchmark as shipSails } from './ship.sails.ts'
+import { benchmark as shipTack } from './ship.tack.ts'
+import { benchmark as shipTrim } from './ship.trim.ts'
 
 export const benchmarks: readonly Benchmark[] = [
   goldenVectors,
@@ -30,6 +40,7 @@ export const benchmarks: readonly Benchmark[] = [
   tailVariance,
   spectrumLevels,
   hullSections,
+  hullWaveTable,
   hullEquilibrium,
   hullSideForce,
   hullHeel,
@@ -44,5 +55,14 @@ export const benchmarks: readonly Benchmark[] = [
   rigSquare,
   rigSpinnaker,
   rigBrig,
+  rigMass,
   rigDeterminism,
+  shipRest,
+  shipEngine,
+  shipFleet,
+  shipSails,
+  shipCloseHauled,
+  shipTrim,
+  shipTack,
+  shipReach,
 ]

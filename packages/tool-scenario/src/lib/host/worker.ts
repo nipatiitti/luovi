@@ -142,7 +142,7 @@ const load = (scenario: unknown, probe: ProbeGrid): void => {
     probe,
     sea: world.sea,
     effectiveScenario: world.effectiveScenario,
-    definitionHashes: {},
+    ships: world.ships.map(({ instance, definitionId, report }) => ({ instance, definitionId, report })),
   })
   sendStatus(performance.now())
 }

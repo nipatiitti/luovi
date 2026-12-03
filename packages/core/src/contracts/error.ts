@@ -1,4 +1,4 @@
-export type ContractName = 'scenario' | 'input' | 'recording' | 'rig'
+export type ContractName = 'scenario' | 'input' | 'recording' | 'rig' | 'ship' | 'authored'
 
 /** Thrown by every parse in core and by sim-world's load, so a bad file is reported by the field that broke it. */
 export class ContractError extends Error {

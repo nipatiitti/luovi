@@ -21,6 +21,11 @@ const canvas = {
 }
 const boltRope = cited(4.0e5, 'Estimate: the leech bolt rope, hemp as the running rigging')
 const hand = cited(0.5, 'Estimate: a watch hauling a brace, half a metre a second')
+const yardarm = cited(0, 'Tunnel article: the yardarm is in the yard mass')
+const clew = cited(2, 'Tunnel article: a clew cringle with its blocks, chosen of the order of a small square-rigger')
+const leechMass = cited(0.3, 'Tunnel article: a hemp bolt rope of about 20 mm, chosen')
+const braceRange = 'Tunnel article: wide enough to brace the yard either way; at rest square, both braces just taut'
+const sheetRange = 'Tunnel article: wide enough for every trim the benchmarks set; at rest the clew below its yardarm'
 
 /** Edge to edge distance of the leeches, corner to corner. */
 const leech = Math.sqrt(DROP * DROP + (HALF_FOOT - HALF_YARD) * (HALF_FOOT - HALF_YARD))
@@ -31,10 +36,10 @@ export const squareSailRig: RigDefinitionInput = {
     { id: 'mastHead', kind: 'hull', position: [0, 0, 14] },
     // The yard hangs just ahead of the mast, on a truss that stands off it.
     { id: 'truss', kind: 'hull', position: [0.2, 0, YARD_HEIGHT] },
-    { id: 'yardPort', kind: 'free', position: [0.2, HALF_YARD, YARD_HEIGHT], mass: 0 },
-    { id: 'yardStarboard', kind: 'free', position: [0.2, -HALF_YARD, YARD_HEIGHT], mass: 0 },
-    { id: 'clewPort', kind: 'free', position: [0.2, HALF_FOOT, CLEW_HEIGHT], mass: 2 },
-    { id: 'clewStarboard', kind: 'free', position: [0.2, -HALF_FOOT, CLEW_HEIGHT], mass: 2 },
+    { id: 'yardPort', kind: 'free', position: [0.2, HALF_YARD, YARD_HEIGHT], mass: yardarm },
+    { id: 'yardStarboard', kind: 'free', position: [0.2, -HALF_YARD, YARD_HEIGHT], mass: yardarm },
+    { id: 'clewPort', kind: 'free', position: [0.2, HALF_FOOT, CLEW_HEIGHT], mass: clew },
+    { id: 'clewStarboard', kind: 'free', position: [0.2, -HALF_FOOT, CLEW_HEIGHT], mass: clew },
     { id: 'braceLeadPort', kind: 'hull', position: [-9, 2.5, 3] },
     { id: 'braceLeadStarboard', kind: 'hull', position: [-9, -2.5, 3] },
     { id: 'sheetLeadPort', kind: 'hull', position: [-4, 4.6, 2] },
@@ -43,13 +48,19 @@ export const squareSailRig: RigDefinitionInput = {
     { id: 'tackLeadStarboard', kind: 'hull', position: [5, -4.4, 2] },
   ],
   spars: [
-    { id: 'mast', heel: 'mastHeel', tip: 'mastHead', mass: 400, diameter: 0.3 },
+    {
+      id: 'mast',
+      heel: 'mastHeel',
+      tip: 'mastHead',
+      mass: cited(400, 'Tunnel article: a mast fixed to the hull, whose mass nothing reads'),
+      diameter: cited(0.3, 'Tunnel article: a lower mast of a small square-rigger, chosen'),
+    },
     {
       id: 'yard',
       heel: 'yardStarboard',
       tip: 'yardPort',
-      mass: 80,
-      diameter: 0.15,
+      mass: cited(80, 'Tunnel article: a course yard of a small square-rigger, chosen'),
+      diameter: cited(0.15, 'Tunnel article: a course yard of a small square-rigger, chosen'),
       pivot: { node: 'truss', at: 0.5 },
     },
   ],
@@ -83,8 +94,8 @@ export const squareSailRig: RigDefinitionInput = {
       id: 'course',
       // Edge A is the starboard leech and edge B the port one; the head is the rung along the yard.
       corners: { a0: 'clewStarboard', b0: 'clewPort', a1: 'yardStarboard', b1: 'yardPort' },
-      edgeA: { attach: 'free', length: leech, stiffness: boltRope, linearMass: 0.3 },
-      edgeB: { attach: 'free', length: leech, stiffness: boltRope, linearMass: 0.3 },
+      edgeA: { attach: 'free', length: leech, stiffness: boltRope, linearMass: leechMass },
+      edgeB: { attach: 'free', length: leech, stiffness: boltRope, linearMass: leechMass },
       // Bent flat to the yard, with a tenth of belly cut into the foot.
       girths: [
         { at: 0, length: 2 * HALF_FOOT * (1 + (8 / 3) * 0.1 * 0.1) },
@@ -94,12 +105,12 @@ export const squareSailRig: RigDefinitionInput = {
     },
   ],
   controls: [
-    // At rest the yard is square and both braces just taut: a yard free to swing would turn its sail out of the wind.
-    { id: 'bracePort', min: 6, max: 16, rest: 12.2, rate: hand },
-    { id: 'braceStarboard', min: 6, max: 16, rest: 12.2, rate: hand },
-    { id: 'sheetPort', min: 2, max: 12, rest: 4.7, rate: hand },
-    { id: 'sheetStarboard', min: 2, max: 12, rest: 4.7, rate: hand },
-    { id: 'tackPort', min: 2, max: 12, rest: 6, rate: hand },
-    { id: 'tackStarboard', min: 2, max: 12, rest: 6, rate: hand },
+    // A yard free to swing would turn its sail out of the wind, so at rest both braces hold it square.
+    { id: 'bracePort', kind: 'line', min: 6, max: 16, rest: 12.2, src: braceRange, rate: hand },
+    { id: 'braceStarboard', kind: 'line', min: 6, max: 16, rest: 12.2, src: braceRange, rate: hand },
+    { id: 'sheetPort', kind: 'line', min: 2, max: 12, rest: 4.7, src: sheetRange, rate: hand },
+    { id: 'sheetStarboard', kind: 'line', min: 2, max: 12, rest: 4.7, src: sheetRange, rate: hand },
+    { id: 'tackPort', kind: 'line', min: 2, max: 12, rest: 6, src: sheetRange, rate: hand },
+    { id: 'tackStarboard', kind: 'line', min: 2, max: 12, rest: 6, src: sheetRange, rate: hand },
   ],
 }

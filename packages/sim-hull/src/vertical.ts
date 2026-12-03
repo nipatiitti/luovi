@@ -1,5 +1,6 @@
 import { abs, sin, sqrt } from '@luovi/core/math'
 import { hullLaw } from '@luovi/data'
+import { pitchFromDesign } from './kinematics.ts'
 import type { PreparedHull } from './prepared.ts'
 import { blockParameters } from './radiation.ts'
 import { BODY, SECTION, SECTION_STRIDE } from './types.ts'
@@ -28,7 +29,7 @@ export const verticalForces = (
   const u = state[BODY.u] ?? 0
   const w = state[BODY.w] ?? 0
   const q = state[BODY.pitchRate] ?? 0
-  const forward = u * sin(state[BODY.pitch] ?? 0)
+  const forward = u * sin(pitchFromDesign(hull, state))
   const dragCoefficient = hullLaw.heaveCrossFlowDrag.value
 
   for (let i = 0; i < n; i += 1) {

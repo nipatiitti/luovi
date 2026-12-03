@@ -5,7 +5,15 @@ import { cos, sin } from '@luovi/core/math'
 // describe, and the one aerodynamic theory and the wind tunnel have answers for. Edge A stands at the origin and edge B
 // a chord away, so the wind along -x meets edge A first at the incidence the chord is turned to.
 
-const cited = (value: number): { value: number; src: string } => ({ value, src: 'Test piece, no source' })
+const cited = (value: number, src: string): { value: number; src: string } => ({ value, src })
+const post = {
+  mass: cited(1, 'Tunnel article: a post fixed to the hull, whose mass nothing reads'),
+  diameter: cited(0.001, 'Tunnel article: a post too thin for its drag to count beside the wing'),
+}
+const cloth = {
+  arealMass: cited(0.3, 'Tunnel article: of the order of sailcloth, chosen'),
+  stiffness: cited(2e5, 'Tunnel article: of the order of sailcloth, chosen'),
+}
 
 /** `girth` over `chord` sets the camber the cloth can take; equal, the cloth is a flat plate. */
 export const wingRig = (incidence: number, span: number, chord: number, girth: number): RigDefinitionInput => {
@@ -19,8 +27,8 @@ export const wingRig = (incidence: number, span: number, chord: number, girth: n
       { id: 'b1', kind: 'hull', position: [bx, by, span] },
     ],
     spars: [
-      { id: 'postA', heel: 'a0', tip: 'a1', mass: 1, diameter: 0.001 },
-      { id: 'postB', heel: 'b0', tip: 'b1', mass: 1, diameter: 0.001 },
+      { id: 'postA', heel: 'a0', tip: 'a1', ...post },
+      { id: 'postB', heel: 'b0', tip: 'b1', ...post },
     ],
     lines: [],
     sails: [
@@ -33,7 +41,7 @@ export const wingRig = (incidence: number, span: number, chord: number, girth: n
           { at: 0, length: girth },
           { at: 1, length: girth },
         ],
-        cloth: { arealMass: cited(0.3), stiffness: cited(2e5) },
+        cloth,
       },
     ],
     controls: [],

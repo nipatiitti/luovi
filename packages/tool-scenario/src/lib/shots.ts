@@ -1,5 +1,7 @@
 import type { Camera } from '@luovi/render-scene'
 import { bearingOf, toDegrees, toRadians } from './angles.ts'
+import type { CameraView } from './cameraControls.ts'
+import { BEAT, BEAT_BACKSTAY, RUN } from './scenarios/showcase.ts'
 import { initialSettings } from './settings.ts'
 
 // The named views `pnpm shots` captures. Each is the page's own state, a showcase scenario, a camera, the Sun and the
@@ -13,6 +15,8 @@ export interface ShotView {
   /** A showcase entry's name. */
   readonly scenario: string
   readonly camera: Camera
+  /** The panel's view choice the camera is set with: a following orbit keeps the scenario's ship in view. */
+  readonly view: CameraView
   /** Degrees above the horizon. */
   readonly sunElevation: number
   /** Compass degrees the Sun stands in. */
@@ -38,29 +42,130 @@ const surface: Camera = initialSettings.camera
 const high: Camera = { mode: 'free', position: [0, 0, 300], yaw: toRadians(-90), pitch: toRadians(-25) }
 
 /** The opening orbit turned west, toward a Sun on the horizon. */
-const westward: Camera = { mode: 'orbit', distance: 40, yaw: toRadians(180), pitch: toRadians(-4) }
+const westward: Camera = { mode: 'orbit', target: [0, 0, 0], distance: 40, yaw: toRadians(180), pitch: toRadians(-4) }
+
+// The H-boat beats north-west, heading about 130 degrees counter-clockwise from east once she has settled, heeled to
+// starboard with the wind from the west. Each orbit follows her about a point 2 m above the water over her centre of
+// gravity, so hull and rig share the frame; its yaw is the direction the camera looks, from the eye toward her.
+const HEADING = 130
+const aboard = (distance: number, lookToward: number, pitch: number, height = 2): Camera => ({
+  mode: 'orbit',
+  target: [0, 0, height],
+  distance,
+  yaw: toRadians(lookToward),
+  pitch: toRadians(pitch),
+})
+/** A morning Sun in the east, over her leeward side, so the faces of her sails the leeward cameras see are lit. */
+const morning = { ...daylight, sunElevation: 35, sunBearing: 90 }
 
 const SHOT_VIEWS: readonly ShotView[] = [
-  { name: 'archipelago', label: 'Archipelago from the surface', scenario: 'Archipelago', camera: surface, ...daylight },
-  { name: 'sailing-day', label: 'Sailing day from the surface', scenario: 'Sailing day', camera: surface, ...daylight },
-  { name: 'gulf', label: 'Gulf from the surface', scenario: 'Gulf', camera: surface, ...daylight },
-  { name: 'storm', label: 'Storm from the surface', scenario: 'Storm', camera: surface, ...daylight },
-  { name: 'storm-300m', label: 'Storm from 300 m', scenario: 'Storm', camera: high, ...daylight },
+  {
+    name: 'hboat-leeward',
+    label: 'H-boat close-hauled, three quarters from ahead to leeward',
+    scenario: BEAT.name,
+    // The eye on her starboard bow, 45 degrees off her heading, looking back at her.
+    camera: aboard(20, HEADING - 45 + 180, -8),
+    view: 'follow',
+    ...morning,
+  },
+  {
+    name: 'hboat-astern',
+    label: 'H-boat close-hauled, from astern',
+    scenario: BEAT.name,
+    camera: aboard(22, HEADING, -6),
+    view: 'follow',
+    ...morning,
+  },
+  {
+    name: 'hboat-abeam',
+    label: 'H-boat close-hauled, abeam to windward, low on the water',
+    scenario: BEAT.name,
+    camera: aboard(10, HEADING - 90, -1, 0.8),
+    view: 'follow',
+    // The afternoon Sun in the south-west stands over her windward side.
+    ...daylight,
+  },
+  {
+    name: 'hboat-above',
+    label: 'H-boat close-hauled, from above, bow up the frame',
+    scenario: BEAT.name,
+    camera: aboard(26, HEADING, -80),
+    view: 'follow',
+    ...morning,
+  },
+  {
+    name: 'hboat-backstay',
+    label: 'H-boat close-hauled with the backstay hard on, abeam to windward, close on the upper mast',
+    scenario: BEAT_BACKSTAY.name,
+    // Square to her centreplane, where the mast's bend fore and aft shows in profile, level with the hounds.
+    camera: aboard(14, HEADING - 90, 0, 6.5),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-run',
+    label: 'H-boat running under spinnaker, three quarters from ahead to windward',
+    scenario: RUN.name,
+    // She runs about 20 degrees clockwise of east once she has settled; the eye on her starboard bow, on the pole's
+    // side, looking back at her.
+    camera: aboard(22, -20 - 45 + 180, -8),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-run-astern',
+    label: 'H-boat running under spinnaker, from astern on her windward quarter',
+    scenario: RUN.name,
+    // Looking along her heading from behind the starboard quarter, where the wind comes from, into the spinnaker's
+    // hollow.
+    camera: aboard(22, -20 + 20, -6, 4),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'archipelago',
+    label: 'Archipelago from the surface',
+    scenario: 'Archipelago',
+    camera: surface,
+    view: 'orbit',
+    ...daylight,
+  },
+  {
+    name: 'sailing-day',
+    label: 'Sailing day from the surface',
+    scenario: 'Sailing day',
+    camera: surface,
+    view: 'orbit',
+    ...daylight,
+  },
+  { name: 'gulf', label: 'Gulf from the surface', scenario: 'Gulf', camera: surface, view: 'orbit', ...daylight },
+  { name: 'storm', label: 'Storm from the surface', scenario: 'Storm', camera: surface, view: 'orbit', ...daylight },
+  { name: 'storm-300m', label: 'Storm from 300 m', scenario: 'Storm', camera: high, view: 'free', ...daylight },
   {
     name: 'sunset',
     label: 'Gulf at sunset, Sun 3 degrees up in the west',
     scenario: 'Gulf',
     camera: westward,
+    view: 'orbit',
     ...daylight,
     sunElevation: 3,
     sunBearing: 270,
   },
-  { name: 'paused', label: 'Gulf, simulation paused', scenario: 'Gulf', camera: surface, ...daylight, paused: true },
+  {
+    name: 'paused',
+    label: 'Gulf, simulation paused',
+    scenario: 'Gulf',
+    camera: surface,
+    view: 'orbit',
+    ...daylight,
+    paused: true,
+  },
   {
     name: 'foam-off',
     label: 'Storm from the surface, foam off',
     scenario: 'Storm',
     camera: surface,
+    view: 'orbit',
     ...daylight,
     foam: false,
   },

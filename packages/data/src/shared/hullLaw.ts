@@ -44,8 +44,6 @@ export interface HullLawTable {
   readonly pressureRelease: CitedValue
   /** Dimensionless: cross-flow drag coefficient, on waterline breadth, of a section moving vertically through the water. */
   readonly heaveCrossFlowDrag: CitedValue
-  /** rad/s: the fastest a blade follows the helm's command; its angle is then a state with a bounded rate of turn. */
-  readonly tillerRate: CitedValue
   /** Dimensionless: the numerator of the ITTC-57 friction line Cf = this / (log10 Re - frictionLineOffset)^2. */
   readonly frictionLineCoefficient: CitedValue
   /** Dimensionless: the offset of log10 Re in the same line. */
@@ -126,10 +124,6 @@ export const hullLaw: HullLawTable = {
   heaveCrossFlowDrag: {
     value: 0.6,
     src: 'Estimate: the lateral law crossFlowDragRound taken for a round section moving vertically (result note v1-seaway.md)',
-  },
-  tillerRate: {
-    value: 2.0943951023931953,
-    src: 'Estimate: 120 degrees a second, the reference model.js tillerRate ("a hand is that fast"), the slammed helm of the result note h4-tack.md',
   },
   frictionLineCoefficient: { value: 0.075, src: ittc57 },
   frictionLineOffset: { value: 2, src: ittc57 },

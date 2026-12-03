@@ -4,9 +4,10 @@
 // the one section law on both faces and both leeches. The bands are orders of magnitude: a plate's 1.2 on the sail's
 // area less what the clews drawing together take off it.
 
+import { parseRig } from '@luovi/core'
 import { cos, PI, sin } from '@luovi/core/math'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
-import { AIR_DENSITY, type MeanLoad, run, setControl, startRig } from './rigs/run.ts'
+import { type MeanLoad, run, setControl, startRig, tunnelConstants, type TunnelConstants } from './rigs/run.ts'
 import { squareSailRig } from './rigs/squareSail.ts'
 
 const DEGREE = PI / 180
@@ -26,8 +27,8 @@ const BRACED: Readonly<Record<string, number>> = {
 }
 
 /** The mean load in a wind blowing toward `degrees` from the bow's direction, positive toward port. */
-const blow = (degrees: number, controls: Readonly<Record<string, number>>): MeanLoad => {
-  const bench = startRig(squareSailRig, 6, 2)
+const blow = (air: TunnelConstants, degrees: number, controls: Readonly<Record<string, number>>): MeanLoad => {
+  const bench = startRig(parseRig(squareSailRig), air, 6, 2)
   for (const [id, value] of Object.entries(controls)) setControl(bench, id, value)
   return run(bench, [WIND * cos(degrees * DEGREE), WIND * sin(degrees * DEGREE), 0], SETTLE)
 }
@@ -42,14 +43,14 @@ const gates: readonly Gate[] = [
   { id: 'drive-pinched', unit: 'N', kind: 'band', min: -2500, max: -500 },
 ]
 
-const measure = (): Measurement => {
-  const running = blow(0, {})
-  const aback = blow(180, {})
-  const bracedUp = blow(240, BRACED)
-  const pinched = blow(210, BRACED)
+const measure = (air: TunnelConstants): Measurement => {
+  const running = blow(air, 0, {})
+  const aback = blow(air, 180, {})
+  const bracedUp = blow(air, 240, BRACED)
+  const pinched = blow(air, 210, BRACED)
   return {
     values: {
-      'drive-coefficient-running': running.force[0] / (0.5 * AIR_DENSITY * WIND * WIND * AREA),
+      'drive-coefficient-running': running.force[0] / (0.5 * air.airDensity * WIND * WIND * AREA),
       'aback-over-running': aback.force[0] / running.force[0],
       'side-force-running': running.force[1],
       'drive-braced-up': bracedUp.force[0],
@@ -70,5 +71,5 @@ export const benchmark: Benchmark = {
   scenario: null,
   gates,
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
-  measure: async () => measure(),
+  measure: async (harness) => measure(tunnelConstants(harness)),
 }

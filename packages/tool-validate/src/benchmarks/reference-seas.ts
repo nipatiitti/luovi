@@ -1,16 +1,13 @@
-// What the ocean benchmarks share: the four reference seas, the loop that measures each in turn, and the query grid
-// the spec samples them on.
+// What the ocean benchmarks share: the loop that measures each of data's reference seas in turn, and the query grid
+// the spec samples them on. The seas themselves are data's one copy (ADR 0010, amendment of 2026-12-01).
 
+import { type ReferenceSea, referenceSeas } from '@luovi/data'
 import type { Measurement } from '../harness/types.ts'
-import archipelago from './reference-seas/archipelago.json' with { type: 'json' }
-import gulf from './reference-seas/gulf.json' with { type: 'json' }
-import sailingDay from './reference-seas/sailing-day.json' with { type: 'json' }
-import storm from './reference-seas/storm.json' with { type: 'json' }
 
-// Four measured Baltic cases (ADR 0005, 2026-11-15 amendment), shortest waves first.
-export const REFERENCE_SEA_NAMES = ['archipelago', 'sailingDay', 'gulf', 'storm'] as const
-export type ReferenceSea = (typeof REFERENCE_SEA_NAMES)[number]
-export const REFERENCE_SEAS: Readonly<Record<ReferenceSea, unknown>> = { archipelago, sailingDay, gulf, storm }
+export type { ReferenceSea }
+
+/** The four measured Baltic cases (ADR 0005, 2026-11-15 amendment), shortest waves first, as data lists them. */
+export const REFERENCE_SEA_NAMES: readonly ReferenceSea[] = ['archipelago', 'sailingDay', 'gulf', 'storm']
 
 /** Measures every reference sea in turn into one measurement, each sea's ids already prefixed with its name. */
 export const measureEachSea = (
@@ -19,7 +16,7 @@ export const measureEachSea = (
 ): Measurement => {
   const measurement: Measurement = { values: {}, logs: { ...logs } }
   for (const name of REFERENCE_SEA_NAMES) {
-    const sea = measureSea(name, REFERENCE_SEAS[name])
+    const sea = measureSea(name, referenceSeas[name])
     Object.assign(measurement.values, sea.values)
     Object.assign(measurement.logs, sea.logs)
   }

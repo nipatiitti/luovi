@@ -2,20 +2,28 @@
 // of the class wiki in direction and order of size, and the coupling to a moving hull. The bands are judgement by order
 // of magnitude (ADR 0010 status note), not a polar: the drive and side force of 26 m^2 of sail at lift coefficients
 // near 1.2, the wiki's "backstay and traveller reduce heel" and "jib car aft opens the leech", and a jib on a reach that
-// is steady while it is sheeted and flogs when it is let fly. The run coupled to the hull model, heel against wind
-// strength, waits for sim-hull and the ship contract (#56).
+// is steady while it is sheeted and flogs when it is let fly. The boat is the baked H-boat with her jib bent on; heel
+// against wind strength needs her hull and is not measured here.
 
+import { composeRig } from '@luovi/core'
 import { cos, PI, sin, sqrt } from '@luovi/core/math'
+import { ships } from '@luovi/data'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
-import { hboatRig } from './rigs/hboat.ts'
-import { AIR_DENSITY, type RigBench, run, setControl, startRig, type Triple } from './rigs/run.ts'
+import {
+  type RigBench,
+  run,
+  setControl,
+  startRig,
+  type Triple,
+  tunnelConstants,
+  type TunnelConstants,
+} from './rigs/run.ts'
+import { cutArea } from './rigs/area.ts'
 
 const DEGREE = PI / 180
 const WIND = 8
 const CLOSE_HAULED = 32
 const SETTLE = 15
-/** m^2: main and jib of the fixture, the area the coefficients are taken on. */
-const SAIL_AREA = 24.7
 /** rad/s: a slow roll, inside what the steady lattice is good for. */
 const ROLL = 0.05
 
@@ -26,17 +34,25 @@ const from = (speed: number, degrees: number): Triple => [
   0,
 ]
 
-/** Sheeted in for a wind from starboard, or from port: the deck is the plane the air does not cross, 0.75 m up. */
-const sheetedIn = (leeSheet: 'jibSheetPort' | 'jibSheetStarboard'): RigBench => {
-  const bench = startRig(hboatRig, 8, 0.75)
+const hboat = ships.hboat
+const rig = composeRig(hboat.rig, ['jib'])
+/** m^2: main and jib as cut, the area the coefficients are taken on. */
+const sailArea = cutArea(rig, 'main') + cutArea(rig, 'jib')
+
+/** The rig at rest with 8 strips a sail over her deck, the plane the air does not cross. */
+const rigged = (air: TunnelConstants): RigBench => startRig(rig, air, 8, hboat.hull.deckHeight)
+
+/** Sheeted in for a wind from starboard, or from port. */
+const sheetedIn = (air: TunnelConstants, leeSheet: 'jibSheetPort' | 'jibSheetStarboard'): RigBench => {
+  const bench = rigged(air)
   setControl(bench, 'mainsheet', 0.93)
   setControl(bench, leeSheet, 0.2)
   return bench
 }
 
 /** Heeling moment close-hauled with the hull held heeled `degrees` to leeward, the trim and the wind as upright. */
-const heeledMoment = (wind: Triple, degrees: number): number => {
-  const bench = sheetedIn('jibSheetPort')
+const heeledMoment = (air: TunnelConstants, wind: Triple, degrees: number): number => {
+  const bench = sheetedIn(air, 'jibSheetPort')
   const c = cos(degrees * DEGREE)
   const s = sin(degrees * DEGREE)
   // The wind is from starboard, so the masthead goes to port: a turn about the bow by minus the heel.
@@ -50,8 +66,13 @@ const tension = (bench: RigBench, id: string): number =>
   bench.stepper.lineTension[bench.stepper.rig.lineIds.indexOf(id)] ?? 0
 
 /** Close-hauled with the jib car at `car` (0 aft, 1 forward) and the jib sheet at `sheet` m. */
-const withJibCar = (wind: Triple, car: number, sheet: number): { heel: number; sheet: number } => {
-  const bench = sheetedIn('jibSheetPort')
+const withJibCar = (
+  air: TunnelConstants,
+  wind: Triple,
+  car: number,
+  sheet: number,
+): { heel: number; sheet: number } => {
+  const bench = sheetedIn(air, 'jibSheetPort')
   setControl(bench, 'jibCarPort', car)
   setControl(bench, 'jibSheetPort', sheet)
   const load = run(bench, wind, SETTLE)
@@ -59,8 +80,8 @@ const withJibCar = (wind: Triple, car: number, sheet: number): { heel: number; s
 }
 
 /** Force swing over mean force on a reach with the wind `degrees` off the bow, sheets in m. */
-const shakeOnReach = (degrees: number, mainsheet: number, jibSheet: number): number => {
-  const bench = startRig(hboatRig, 8, 0.75)
+const shakeOnReach = (air: TunnelConstants, degrees: number, mainsheet: number, jibSheet: number): number => {
+  const bench = rigged(air)
   setControl(bench, 'mainsheet', mainsheet)
   setControl(bench, 'jibSheetPort', jibSheet)
   const load = run(bench, from(WIND, degrees), 2 * SETTLE)
@@ -85,7 +106,8 @@ const gates: readonly Gate[] = [
   { id: 'side-force', unit: 'N', kind: 'band', min: 900, max: 1800 },
   // Masuyama et al. 2009, J. Mar. Sci. Technol. 14, 137-160, tables 3 to 5: the sail dynamometer boat Fujin under
   // main and 130% jib at 31 degrees apparent measured lift coefficients from 1.22 to 1.59 and drag coefficients from
-  // 0.25 to 0.38 over her trims, mast and rigging in the drag.
+  // 0.25 to 0.38 over her trims, mast and rigging in the drag. They are formed on her sails' own area, so these are
+  // formed on the H-boat's main and jib as cut.
   { id: 'lift-coefficient', unit: '1', kind: 'band', min: 1.2, max: 1.6 },
   { id: 'drag-coefficient', unit: '1', kind: 'band', min: 0.25, max: 0.38 },
   // Viola, Bot and Riotte 2013, Int. J. Heat Fluid Flow 39, 90-101, section 4.3: the headsail sails in the mainsail's
@@ -124,12 +146,12 @@ const gates: readonly Gate[] = [
   { id: 'roll-damping', unit: 'N m s/rad', kind: 'band', min: -20000, max: -2000 },
 ]
 
-const measure = (): Measurement => {
+const measure = (air: TunnelConstants): Measurement => {
   const wind = from(WIND, CLOSE_HAULED)
-  const starboard = sheetedIn('jibSheetPort')
+  const starboard = sheetedIn(air, 'jibSheetPort')
   const base = run(starboard, wind, SETTLE)
   const size = sqrt(base.force[0] * base.force[0] + base.force[1] * base.force[1])
-  const pressure = 0.5 * AIR_DENSITY * WIND * WIND * SAIL_AREA
+  const pressure = 0.5 * air.airDensity * WIND * WIND * sailArea
   const drag = (base.force[0] * wind[0] + base.force[1] * wind[1]) / WIND
   const jibLean = forwardLean(starboard, 'jib')
   const mainLean = forwardLean(starboard, 'main')
@@ -139,27 +161,27 @@ const measure = (): Measurement => {
   setControl(starboard, 'traveller', 1)
   const eased = run(starboard, wind, SETTLE)
 
-  const carForward = withJibCar(wind, 1, 0.17)
-  const carAft = withJibCar(wind, 0, 0.25)
+  const carForward = withJibCar(air, wind, 1, 0.17)
+  const carAft = withJibCar(air, wind, 0, 0.25)
 
-  const flying = sheetedIn('jibSheetPort')
+  const flying = sheetedIn(air, 'jibSheetPort')
   setControl(flying, 'jibSheetPort', 2)
   const letFly = run(flying, wind, SETTLE)
 
-  const port = sheetedIn('jibSheetStarboard')
+  const port = sheetedIn(air, 'jibSheetStarboard')
   const mirrored = run(port, from(WIND, -CLOSE_HAULED), SETTLE)
 
-  const luffing = run(sheetedIn('jibSheetPort'), from(WIND, 0), SETTLE)
+  const luffing = run(sheetedIn(air, 'jibSheetPort'), from(WIND, 0), SETTLE)
 
   // The same air past the rig two ways: the hull moving through a lighter, freer wind, and standing in what it meets.
-  const moving = sheetedIn('jibSheetPort')
+  const moving = sheetedIn(air, 'jibSheetPort')
   moving.motion.velocity[0] = 2
   moving.motion.velocity[1] = -0.5
   const lighter = from(6, CLOSE_HAULED)
   const underWay = run(moving, [lighter[0] + 2, lighter[1] - 0.5, 0], SETTLE)
-  const standing = run(sheetedIn('jibSheetPort'), lighter, SETTLE)
+  const standing = run(sheetedIn(air, 'jibSheetPort'), lighter, SETTLE)
 
-  const rolling = sheetedIn('jibSheetPort')
+  const rolling = sheetedIn(air, 'jibSheetPort')
   run(rolling, wind, SETTLE)
   rolling.motion.angularVelocity[0] = ROLL
   const rolled = run(rolling, wind, 1)
@@ -176,11 +198,11 @@ const measure = (): Measurement => {
       'heel-moment-traveller-down': eased.moment[0] / base.moment[0],
       'heel-moment-jib-car-aft': carAft.heel / carForward.heel,
       'jib-sheet-pull-car-aft': carAft.sheet / carForward.sheet,
-      'shake-oversheeted-reach': shakeOnReach(90, 2.3, 0.5),
+      'shake-oversheeted-reach': shakeOnReach(air, 90, 2.3, 0.5),
       'side-force-jib-let-fly': letFly.force[1] / base.force[1],
-      'heel-moment-heeled-20': heeledMoment(wind, 20) / base.moment[0],
-      'heel-moment-heeled-30': heeledMoment(wind, 30) / base.moment[0],
-      'heel-moment-heeled-60': heeledMoment(wind, 60) / base.moment[0],
+      'heel-moment-heeled-20': heeledMoment(air, wind, 20) / base.moment[0],
+      'heel-moment-heeled-30': heeledMoment(air, wind, 30) / base.moment[0],
+      'heel-moment-heeled-60': heeledMoment(air, wind, 60) / base.moment[0],
       'other-tack': (Math.abs(mirrored.force[0] - base.force[0]) + Math.abs(mirrored.force[1] + base.force[1])) / size,
       'drive-head-to-wind': luffing.force[0],
       'moving-hull': underWay.force[1] / standing.force[1],
@@ -203,5 +225,5 @@ export const benchmark: Benchmark = {
   scenario: null,
   gates,
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
-  measure: async () => measure(),
+  measure: async (harness) => measure(tunnelConstants(harness)),
 }

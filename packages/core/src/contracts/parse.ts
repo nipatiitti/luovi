@@ -12,3 +12,10 @@ export const parseContract = <TSchema extends v.GenericSchema>(
   const [issue] = result.issues
   throw new ContractError(contract, v.getDotPath(issue) ?? '', issue.message)
 }
+
+/**
+ * The entry a record holds under an id, never one it inherits: a scenario naming 'constructor' as its load condition is
+ * refused, not handed Object's constructor.
+ */
+export const ownEntry = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined =>
+  Object.hasOwn(record, id) ? record[id] : undefined

@@ -80,6 +80,8 @@ export default defineConfig(
     // The --engines page bundle.
     'packages/tool-validate/.engines/**',
     '**/node_modules/**',
+    // Claude Code's own files, and the agents' worktrees, whole checkouts of this repository.
+    '.claude/**',
     'eslint.config.js',
     // Repository scripts run as plain Node modules, outside every package's tsconfig.
     'scripts/**',
@@ -91,6 +93,9 @@ export default defineConfig(
     // Svelte components stay out of lint rather than pulling in a Svelte parser; their logic lives in linted .ts
     // modules beside them, so a component is markup, bindings and calls.
     '**/*.svelte',
+    // Data tool-bake writes and pnpm bake:check holds byte for byte: its serialiser writes every number exactly, and
+    // linting a few hundred kilobytes of literals with type information costs more than it can find.
+    'packages/data/src/ships/*/baked.ts',
   ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

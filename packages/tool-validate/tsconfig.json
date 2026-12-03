@@ -5,10 +5,13 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src", "src/**/*.json"],
+  "include": ["src"],
   "references": [
     {
       "path": "../core"
+    },
+    {
+      "path": "../data"
     },
     {
       "path": "../sim-world"

@@ -2,9 +2,10 @@
 // tick by tick, digested with core's state hash. There is no committed expected value; the gate passes when Node and
 // every browser engine that ran it produced the same hash, so it proves agreement, not correctness.
 
+import { referenceSeas } from '@luovi/data'
 import { hashState } from '@luovi/sim-world'
 import type { Benchmark, Harness, Measurement } from '../harness/types.ts'
-import { GRID_TICKS, gridPoints, REFERENCE_SEAS } from './reference-seas.ts'
+import { GRID_TICKS, gridPoints } from './reference-seas.ts'
 
 // Below the mean level, so the orbital velocities carry the depth decay into the hash.
 const DEPTH_BELOW_MEAN = 2
@@ -38,7 +39,7 @@ export const benchmark: Benchmark = {
   step: 1,
   tier: 'quick',
   engines: true,
-  scenario: REFERENCE_SEAS.gulf,
+  scenario: referenceSeas.gulf,
   gates: [{ id: 'hash', unit: 'u32', kind: 'exact' }],
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
   measure: async (harness) => measure(harness),

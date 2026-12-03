@@ -1,4 +1,5 @@
 import type { AppliedInput, EffectiveScenario, Input, SeaDescription, StateLayout } from '@luovi/core'
+import type { LoadReport } from '@luovi/sim-world'
 import type { ProbeGrid } from './probe.ts'
 import type { SlotLayout } from './slots.ts'
 
@@ -17,6 +18,16 @@ export type ToWorker =
   /** One input as the contract defines it, applied at the later of its tick and the next tick. */
   | { readonly kind: 'input'; readonly input: Input }
 
+/**
+ * A ship of the loaded world as the page needs her: the page resolves her definition from `data` by id (ADR 0003), her
+ * regions are the layout's, in the same order, and her load report carries the definition's hash.
+ */
+export interface LoadedShip {
+  readonly instance: string
+  readonly definitionId: string
+  readonly report: LoadReport
+}
+
 export type FromWorker =
   | {
       readonly kind: 'loaded'
@@ -27,8 +38,8 @@ export type FromWorker =
       /** null: flat water. */
       readonly sea: SeaDescription | null
       readonly effectiveScenario: EffectiveScenario
-      /** Definition hash per ship definition id; empty until ships load in step 2. */
-      readonly definitionHashes: Readonly<Record<string, number>>
+      /** In the scenario's order, as the layout's ships are. */
+      readonly ships: readonly LoadedShip[]
     }
   /** Sent after the tick at which one or more environment inputs were applied. */
   | {

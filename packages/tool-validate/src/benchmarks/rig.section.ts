@@ -4,9 +4,10 @@
 // 10% cambered section, Hoerner's plate and Theodorsen's lift of a plunging plate. The blind spot: the section constants are fitted to Milgram's sections of
 // 12% to 18% camber, and no gate here holds the law to a section it was not fitted to but Marchaj's.
 
+import { parseRig, TICKS_PER_SECOND } from '@luovi/core'
 import { PI, cos, sin, sqrt } from '@luovi/core/math'
 import type { Benchmark, Gate, Measurement } from '../harness/types.ts'
-import { AIR_DENSITY, run, startRig } from './rigs/run.ts'
+import { run, startRig, tunnelConstants, type TunnelConstants } from './rigs/run.ts'
 import { wingRig } from './rigs/wing.ts'
 
 const DEGREE = PI / 180
@@ -19,15 +20,15 @@ const CAMBERED = CHORD * (1 + (8 / 3) * 0.1 * 0.1)
 const SECONDS = 10
 
 /** Lift and drag coefficients of the wing with its chord turned `degrees` to the wind. */
-const polar = (degrees: number, span: number, girth: number): { lift: number; drag: number } => {
-  const bench = startRig(wingRig(degrees * DEGREE, span, CHORD, girth), 8, 0)
+const polar = (air: TunnelConstants, degrees: number, span: number, girth: number): { lift: number; drag: number } => {
+  const bench = startRig(parseRig(wingRig(degrees * DEGREE, span, CHORD, girth)), air, 8, 0)
   const load = run(bench, [-WIND, 0, 0], SECONDS)
-  const scale = 0.5 * AIR_DENSITY * WIND * WIND * span * CHORD
+  const scale = 0.5 * air.airDensity * WIND * WIND * span * CHORD
   // The cloth trails toward +y, so its lift is toward -y.
   return { lift: -load.force[1] / scale, drag: -load.force[0] / scale }
 }
 
-const TICK = 1 / 60
+const TICK = 1 / TICKS_PER_SECOND
 /** omega c / (2 V), where yachts pitching in waves sit (Gerhardt, Flay and Richards 2011; Persson et al. 2024). */
 const REDUCED_FREQUENCY = 0.5
 const PLUNGE_SPEED = 0.3
@@ -36,9 +37,9 @@ const PLUNGE_SPEED = 0.3
  * The swing of the long flat wing's lift as its hull is moved from side to side, over what the same change of
  * incidence would give held still.
  */
-const plungeResponse = (): number => {
+const plungeResponse = (air: TunnelConstants): number => {
   const degrees = 4
-  const bench = startRig(wingRig(degrees * DEGREE, LONG, CHORD, CHORD), 8, 0)
+  const bench = startRig(parseRig(wingRig(degrees * DEGREE, LONG, CHORD, CHORD)), air, 8, 0)
   const wind = (_points: Float64Array, out: Float64Array): void => {
     for (let i = 0; i < out.length; i += 3) {
       out[i] = -WIND
@@ -63,8 +64,8 @@ const plungeResponse = (): number => {
     outOfPhase += (bench.loads.force[1] ?? 0) * sin(rate * time)
   }
   const swing = (2 * sqrt(inPhase * inPhase + outOfPhase * outOfPhase)) / (ticks - settle)
-  const scale = 0.5 * AIR_DENSITY * WIND * WIND * LONG * CHORD
-  const held = polar(degrees + 0.5, LONG, CHORD).lift - polar(degrees - 0.5, LONG, CHORD).lift
+  const scale = 0.5 * air.airDensity * WIND * WIND * LONG * CHORD
+  const held = polar(air, degrees + 0.5, LONG, CHORD).lift - polar(air, degrees - 0.5, LONG, CHORD).lift
   return swing / scale / ((held / DEGREE) * (PLUNGE_SPEED / WIND))
 }
 
@@ -88,31 +89,31 @@ const gates: readonly Gate[] = [
   { id: 'other-face', unit: '1', kind: 'band', min: -1e-9, max: 1e-9 },
 ]
 
-const measure = (): Measurement => {
+const measure = (air: TunnelConstants): Measurement => {
   const small = 4
-  const flat2d = polar(small, LONG, CHORD)
+  const flat2d = polar(air, small, LONG, CHORD)
   // The wing stands on the plane no air crosses, half of a wing twice as long: 3 chords high is aspect ratio 6.
-  const flat6 = polar(small, 3 * CHORD, CHORD)
+  const flat6 = polar(air, small, 3 * CHORD, CHORD)
   const helmbold = (2 * PI * 6) / (2 + sqrt(6 * 6 + 4))
   let best = 0
   let bestAt = 0
   const details: Record<string, number | string>[] = []
   for (const degrees of [8, 10, 12, 14, 16, 20, 30]) {
-    const point = polar(degrees, LONG, CAMBERED)
+    const point = polar(air, degrees, LONG, CAMBERED)
     details.push({ incidence: degrees, lift: point.lift, drag: point.drag })
     if (point.lift > best) {
       best = point.lift
       bestAt = degrees
     }
   }
-  const square = polar(90, LONG, CHORD)
-  const front = polar(10, LONG, CAMBERED)
-  const back = polar(-10, LONG, CAMBERED)
+  const square = polar(air, 90, LONG, CHORD)
+  const front = polar(air, 10, LONG, CAMBERED)
+  const back = polar(air, -10, LONG, CAMBERED)
   return {
     values: {
       'lift-slope-2d': flat2d.lift / (2 * PI * sin(small * DEGREE)),
       'lift-slope-ar6': flat6.lift / (helmbold * small * DEGREE),
-      'plunge-lift-swing': plungeResponse(),
+      'plunge-lift-swing': plungeResponse(air),
       'max-lift-10-percent': best,
       'drag-square-on': square.drag,
       'other-face': front.lift + back.lift,
@@ -129,5 +130,5 @@ export const benchmark: Benchmark = {
   scenario: null,
   gates,
   // eslint-disable-next-line @typescript-eslint/require-await -- measure is async for modules that read files; this one only computes
-  measure: async () => measure(),
+  measure: async (harness) => measure(tunnelConstants(harness)),
 }

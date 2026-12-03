@@ -1,4 +1,4 @@
-// Layer order from docs/intention/05-separation-of-concerns.md:
+// Layer order:
 // data -> core -> sim-ocean/hull/rig -> sim-world -> render-* -> tool-*/game-*
 // A package never imports from a layer above it. Renderers and tools never import a model package.
 // data imports core as types only (docs/adr/0009): the contract types, never a runtime edge.

@@ -8,9 +8,9 @@ import {
   type SeaBlock,
   type Wind,
 } from '@luovi/core'
+import { referenceSeas } from '@luovi/data'
 import { effectiveSeaBlock } from '@luovi/sim-world'
 import { bearing, toDegrees, toRadians } from './angles.ts'
-import sailingDay from './scenarios/reference-seas/sailing-day.json' with { type: 'json' }
 
 // The live environment panel's model. The panel speaks knots and compass bearings, the contract east/north vectors in
 // m/s; every conversion happens in this file, at the boundary, so the blocks the panel sends are plain contract blocks.
@@ -108,7 +108,7 @@ export interface EnvironmentForm {
 
 /** What a sea toggled on starts from when the loaded scenario had none: the sailing day reference sea, with its defaults. */
 const seaWhenNone = (): EffectiveSeaBlock => {
-  const { sea } = parseScenario(sailingDay).environment
+  const { sea } = parseScenario(referenceSeas.sailingDay).environment
   if (sea === undefined) throw new Error('The sailing day reference sea has no sea block')
   return effectiveSeaBlock(sea)
 }
