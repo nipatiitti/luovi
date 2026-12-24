@@ -11,3 +11,7 @@ Decided by the render-ocean v1 ticket ([#23](https://github.com/nipatiitti/luovi
 - The sun does not come from the scenario. A scenario date, time and position derive it only once a scenario needs daylight to mean something.
 - Auto exposure is deferred with a trigger; until then the host exposes the exposure value.
 - The camera is an orbit around the hero ship (the world origin without ships) plus free flight, reverse-Z with an infinite far plane, clamped above the surface; underwater views are out of scope.
+
+## Status note, 2026-12-25
+
+Exposure is no longer a fixed setting: it is metered each frame off the light, with a compensation in stops as the setting (ADR 0018). The sky model, its tables and the tone curve are unchanged.
