@@ -265,29 +265,33 @@ A parameter of a renderer that changes the picture and nothing the simulation co
 _Avoid_: Quality setting, graphics option, config
 
 **Crest band**:
-A band of wavelengths under two octaves wide whose steepness and slope the renderer keeps as fields, from which it reads a wave group's steepness and where a point stands on its wave. Each tail cascade holds two, and the band counts as one.
+A band of wavelengths under two octaves wide whose steepness and slope the renderer keeps as fields, from which it reads the local wave's steepness and where a point stands on its wave. Each tail cascade holds two, and the band counts as one.
 _Avoid_: Breaking band, octave band, foam layer
 
-**Roller**:
-The foam of a crest that is breaking now, from just behind the crest down its forward face, drawn where the crest's wave group is steeper than the onset steepness.
-_Avoid_: Active whitecap, stage A foam, crest foam
+**Breaker**:
+One breaking wave as an event with a life: it starts where a crest passes the onset steepness, rides that crest, spreads along it, and ends after a fixed share of the wave's period.
+_Avoid_: Roller, whitecap event, breaking wave particle
+
+**Front**:
+The foam of a breaker that is breaking now, from just behind the crest down its forward face, standing above the unbroken surface.
+_Avoid_: Roller, active whitecap, stage A foam, crest foam
 
 **Onset steepness**:
-The wave group steepness from which a crest spills; one value for every sea and every crest band.
+The local steepness of the linear wave field from which a crest starts to break; one value for every sea and every crest band.
 _Avoid_: Breaking limit, foam threshold, magic number
 
-**Foam buffer**:
-The camera-centred texture of the foam that rollers and hull contact left near the camera, carried by the water it was left on, each texel fading at the rate of the breaker that made it.
-_Avoid_: Foam map, whitecap texture, turbulence buffer
+**Breaker field**:
+The camera-centred buffers in which breakers run on the water: per texel the breaker riding the crest over it now, and the bubble plume and foam earlier fronts and hull contact left there, decaying at the rate of the breaker that made them. Several levels, each coarser and wider than the last, carry it into the distance.
+_Avoid_: Foam buffer, foam map, whitecap texture, turbulence buffer
 
 **Breaking threshold**:
-The value of the surface Jacobian below which a point counted as a whitecap before rollers replaced the Jacobian foam. The sea description still carries it, and nothing draws from it.
+The value of the surface Jacobian below which a point counted as a whitecap before breakers replaced the Jacobian foam. The sea description still carries it, and nothing draws from it.
 _Avoid_: Foam threshold, epsilon, magic number
 
 **Breaking cutoff**:
-The wavelengths across which breakers stop entraining air: a breaker shorter than the first leaves no foam, one longer than the second a full whitecap's.
+The phase speeds across which breakers stop entraining air: a breaker slower than the first leaves no foam, one faster than the second a full whitecap's.
 _Avoid_: Foam cutoff, whitecap filter
 
 **Whitecap coverage**:
-The fraction of a pixel's footprint that is whitecap: rollers and buffer foam where the pixel resolves them, and the expected cover of the crest bands it cannot resolve.
+The fraction of a pixel's footprint that is whitecap: fronts and foam where the breaker field holds them, and the expected cover of the crest bands it does not hold there.
 _Avoid_: Far-field coverage, whitecap fraction, foam percentage
