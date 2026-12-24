@@ -5,6 +5,11 @@ import { PI, sqrt } from '@luovi/core/math'
 // constraints and strips between nodes. A point is either fixed to the hull or a particle that moves under load. Every
 // attach point of the definition, every point along a spar and every point of a sail's edge is a node, so a force on a
 // boom's middle, a sheet through a car and a luff in a bent mast are all the same arithmetic.
+//
+// A node that stands off its spar (a crane, a tang) adds a third kind of point, a standoff: no place but the node's arm
+// square to the spar's axis, which the spar's tangent carries round. Weighted into a node like any point, it makes the
+// node the spar's point plus the arm, and a force on it is handed to the points that set the tangent, which is the
+// moment of the lever.
 
 export interface RigOptions {
   /** Strips of cloth per sail from foot to head (the scenario's settings.sailStrips). */
@@ -29,15 +34,27 @@ export interface RigSailInfo {
 }
 
 export interface Rig {
-  /** Points fixed to the hull come first, then the particles. */
+  /** Points fixed to the hull come first, then the particles, then the standoffs. */
   readonly hullCount: number
   readonly particleCount: number
+  readonly standoffCount: number
   /** Body frame, m, xyz per hull point. */
   readonly hullBody: Float64Array
   /** Body frame, m, xyz per particle: where it starts. */
   readonly particleBody: Float64Array
   /** kg per particle, the air that moves with the cloth included; what resists acceleration. */
   readonly particleMass: Float64Array
+  /** Body frame, m, xyz per standoff: the arm as the definition draws it, the spar straight. */
+  readonly standoffBody: Float64Array
+  /**
+   * What carries each standoff's arm, as nodes whose weights sum to nothing, so that each reads as a direction: the
+   * spar's tangent where the arm is fixed to it, of length one on a straight spar; and the tangent and the arm as the
+   * hull alone would carry them, from points fixed to it. The arm is the hull's, turned by the least rotation that
+   * lays the hull's tangent on the spar's, so it follows a swing and a bend and does not roll about the spar.
+   */
+  readonly standoffTangent: Int32Array
+  readonly standoffHullTangent: Int32Array
+  readonly standoffHullArm: Int32Array
 
   readonly nodeCount: number
   /** Node n's terms are termOffset[n] to termOffset[n + 1]: a point and a weight each. */
@@ -157,8 +174,20 @@ interface Mix {
   readonly control: number
 }
 
+/** The slope of beamShape along the beam, per unit of deflection at its tip and of the beam's length. */
+const beamSlope = (at: number, support: number): number => {
+  const a = support
+  const b = 1 - support
+  if (at <= a) return -(a * a - 3 * at * at) / (2 * a * b)
+  const x = at - a
+  return (2 * a * b + 6 * b * x - 3 * x * x) / (2 * b * b)
+}
+
+/** Standoff k is the point STANDOFF + k until the build ends: above any count of hull points. */
+const STANDOFF = 0x40000000
+
 interface BuildNode {
-  /** Points, hull points as k and particles as -1 - k until the build ends. */
+  /** Points, hull points as k, particles as -1 - k and standoffs as STANDOFF + k until the build ends. */
   readonly points: number[]
   readonly rest: number[]
   readonly mixes: Mix[]
@@ -201,6 +230,10 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
   const particleBody: number[] = []
   const particleMass: number[] = []
   const particleName: string[] = []
+  const standoffBody: number[] = []
+  const standoffTangent: number[] = []
+  const standoffHullTangent: number[] = []
+  const standoffHullArm: number[] = []
   const nodes: BuildNode[] = []
 
   const addParticle = (name: string, x: number, y: number, z: number, mass: number): number => {
@@ -238,8 +271,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     return nodes.length - 1
   }
   const pointBody = (point: number): [number, number, number] => {
-    const from = point < 0 ? particleBody : hullBody
-    const o = 3 * (point < 0 ? -1 - point : point)
+    const from = point < 0 ? particleBody : point < STANDOFF ? hullBody : standoffBody
+    const o = 3 * (point < 0 ? -1 - point : point < STANDOFF ? point : point - STANDOFF)
     return [from[o] ?? 0, from[o + 1] ?? 0, from[o + 2] ?? 0]
   }
   /** Where a node is in the body frame with every control at rest. */
@@ -262,8 +295,15 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     const [bx, by, bz] = nodeBody(b)
     return sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz))
   }
-  const moves = (node: number): boolean => nodes[node]?.points.some((point) => point < 0) ?? false
-  /** A mass at a node resists acceleration through each particle it rides on, by the square of its weight there. */
+  /** A standoff moves against the hull when the tangent that carries it does. */
+  const moves = (node: number): boolean =>
+    nodes[node]?.points.some(
+      (point) => point < 0 || (point >= STANDOFF && moves(standoffTangent[point - STANDOFF] ?? 0)),
+    ) ?? false
+  /**
+   * A mass at a node resists acceleration through each particle it rides on, by the square of its weight there. What
+   * it adds by turning a spar about the point its standoff is fixed at is left out.
+   */
   const addInertia = (node: number, mass: number): void => {
     const built = nodes[node]
     built?.points.forEach((point, k) => {
@@ -288,9 +328,14 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
   const resolving = new Set<string>()
   const sparFlexNode = new Map<string, number>()
 
-  const sparPoint = (sparId: string, at: number, user: string): number => {
+  const sparOf = (sparId: string, user: string) => {
     const spar = sparDefs.get(sparId)
     if (spar === undefined) throw new RangeError(`${user} names the spar ${sparId}, which the rig does not define`)
+    return spar
+  }
+
+  const sparPoint = (sparId: string, at: number, user: string): number => {
+    const spar = sparOf(sparId, user)
     const heel = resolveNode(spar.heel, `Spar ${sparId}`)
     const tip = resolveNode(spar.tip, `Spar ${sparId}`)
     if (spar.flex === undefined) {
@@ -313,6 +358,62 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
     ])
   }
 
+  /**
+   * The node `offset` (body frame, m) from a spar's point: the offset's part along the spar's axis rides the tangent
+   * there by plain weights, which carries the spar's line on past its end, and its part square to the axis is a
+   * standoff.
+   */
+  const offsetPoint = (sparId: string, at: number, offset: Vec3, user: string): number => {
+    const onAxis = sparPoint(sparId, at, user)
+    const spar = sparOf(sparId, user)
+    const heel = resolveNode(spar.heel, `Spar ${sparId}`)
+    const tip = resolveNode(spar.tip, `Spar ${sparId}`)
+    const length = distance(heel, tip)
+    if (!(length > 0)) throw new RangeError(`Spar ${sparId} has no length`)
+    const [hx, hy, hz] = nodeBody(heel)
+    const [tx, ty, tz] = nodeBody(tip)
+    const ax = (tx - hx) / length
+    const ay = (ty - hy) / length
+    const az = (tz - hz) / length
+    const along = offset[0] * ax + offset[1] * ay + offset[2] * az
+    const arm: Vec3 = [offset[0] - along * ax, offset[1] - along * ay, offset[2] - along * az]
+
+    // The spar's line is (1 - at) heel + (at - shape) tip + shape bendingTip; its tangent is that line's slope.
+    const flex = sparFlexNode.get(sparId)
+    const slope = spar.flex === undefined ? 0 : beamSlope(at, spar.flex.support)
+    const tangent = mixNode([
+      { parent: heel, constant: -1 / length, slope: 0, control: -1 },
+      { parent: tip, constant: (1 - slope) / length, slope: 0, control: -1 },
+      ...(flex === undefined ? [] : [{ parent: flex, constant: slope / length, slope: 0, control: -1 }]),
+    ])
+    // Three points fixed to the hull where the node's point on the spar starts hold the tangent and the arm as the
+    // hull alone carries them, in whatever frame the points are read in.
+    const [px, py, pz] = nodeBody(onAxis)
+    const hullPoint = (x: number, y: number, z: number): number => {
+      hullBody.push(x, y, z)
+      return baseNode(hullBody.length / 3 - 1)
+    }
+    const from = hullPoint(px, py, pz)
+    const direction = (to: number): number =>
+      mixNode([
+        { parent: to, constant: 1, slope: 0, control: -1 },
+        { parent: from, constant: -1, slope: 0, control: -1 },
+      ])
+    const hullTangent = direction(hullPoint(px + ax, py + ay, pz + az))
+    const hullArm = direction(hullPoint(px + arm[0], py + arm[1], pz + arm[2]))
+
+    standoffBody.push(...arm)
+    standoffTangent.push(tangent)
+    standoffHullTangent.push(hullTangent)
+    standoffHullArm.push(hullArm)
+    const standoff = baseNode(STANDOFF + standoffTangent.length - 1)
+    return mixNode([
+      { parent: onAxis, constant: 1, slope: 0, control: -1 },
+      { parent: tangent, constant: along, slope: 0, control: -1 },
+      { parent: standoff, constant: 1, slope: 0, control: -1 },
+    ])
+  }
+
   function resolveNode(id: string, user: string): number {
     const known = nodeIndex.get(id)
     if (known !== undefined) return known
@@ -329,7 +430,10 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
       index = baseNode(addParticle(`the free node ${id}`, x, y, z, 0))
       addMass(index, node.mass.value)
     } else if (node.kind === 'spar') {
-      index = sparPoint(node.spar, node.at, `Node ${id}`)
+      index =
+        node.offset === undefined
+          ? sparPoint(node.spar, node.at, `Node ${id}`)
+          : offsetPoint(node.spar, node.at, node.offset, `Node ${id}`)
     } else {
       const control = controlOf(node.control, `Node ${id}`)
       index = mixNode([
@@ -529,7 +633,8 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
 
   const hullCount = hullBody.length / 3
   const particleCount = particleMass.length
-  const finalPoint = (point: number): number => (point < 0 ? hullCount - 1 - point : point)
+  const finalPoint = (point: number): number =>
+    point < 0 ? hullCount - 1 - point : point < STANDOFF ? point : hullCount + particleCount + point - STANDOFF
   const termOffset = new Int32Array(nodes.length + 1)
   const mixOffset = new Int32Array(nodes.length + 1)
   const termPoint: number[] = []
@@ -562,9 +667,14 @@ export const buildRig = (definition: RigDefinition, options: RigOptions): Rig =>
   return {
     hullCount,
     particleCount,
+    standoffCount: standoffTangent.length,
     hullBody: Float64Array.from(hullBody),
     particleBody: Float64Array.from(particleBody),
     particleMass: Float64Array.from(particleMass),
+    standoffBody: Float64Array.from(standoffBody),
+    standoffTangent: Int32Array.from(standoffTangent),
+    standoffHullTangent: Int32Array.from(standoffHullTangent),
+    standoffHullArm: Int32Array.from(standoffHullArm),
     nodeCount: nodes.length,
     termOffset,
     termPoint: Int32Array.from(termPoint),
@@ -647,8 +757,10 @@ export const rigWeight = (rig: Rig): RigWeight => {
     mass += kg
     for (let term = rig.termOffset[node] ?? 0; term < (rig.termOffset[node + 1] ?? 0); term += 1) {
       const point = rig.termPoint[term] ?? 0
-      const from = point < rig.hullCount ? rig.hullBody : rig.particleBody
-      const o = 3 * (point < rig.hullCount ? point : point - rig.hullCount)
+      const particle = point - rig.hullCount
+      const standoff = particle - rig.particleCount
+      const from = particle < 0 ? rig.hullBody : standoff < 0 ? rig.particleBody : rig.standoffBody
+      const o = 3 * (particle < 0 ? point : standoff < 0 ? particle : standoff)
       const w = kg * (rig.termWeightAtRest[term] ?? 0)
       centre[0] += w * (from[o] ?? 0)
       centre[1] += w * (from[o + 1] ?? 0)

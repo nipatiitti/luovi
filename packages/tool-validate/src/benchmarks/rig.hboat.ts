@@ -45,7 +45,7 @@ const rigged = (air: TunnelConstants): RigBench => startRig(rig, air, 8, hboat.h
 /** Sheeted in for a wind from starboard, or from port. */
 const sheetedIn = (air: TunnelConstants, leeSheet: 'jibSheetPort' | 'jibSheetStarboard'): RigBench => {
   const bench = rigged(air)
-  setControl(bench, 'mainsheet', 0.93)
+  setControl(bench, 'mainsheet', 0.85)
   setControl(bench, leeSheet, 0.2)
   return bench
 }
@@ -153,9 +153,9 @@ const measure = (air: TunnelConstants): Measurement => {
   const drag = (base.force[0] * wind[0] + base.force[1] * wind[1]) / WIND
   const jibLean = forwardLean(starboard, 'jib')
   const mainLean = forwardLean(starboard, 'main')
-  setControl(starboard, 'backstay', 10.3)
+  setControl(starboard, 'backstay', 10.38)
   const flattened = run(starboard, wind, SETTLE)
-  setControl(starboard, 'backstay', 10.49)
+  setControl(starboard, 'backstay', 10.57)
   setControl(starboard, 'traveller', 1)
   const eased = run(starboard, wind, SETTLE)
 

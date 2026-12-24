@@ -55,6 +55,15 @@ module.exports = {
     keepsToItself('tool-imports-no-other-tool', tools, 'tool'),
     keepsToItself('game-imports-no-other-game', games, 'game'),
     {
+      name: 'dressing-is-render-only',
+      severity: 'error',
+      comment:
+        'A dressing is the look of a ship and never enters the simulation or the bake: nothing a model, the world or ' +
+        'tool-bake imports may reach one, however many modules lie between.',
+      from: { path: pkg(`${models}|${world}|tool-bake`) },
+      to: { path: '^packages/data/src/(dressing[.]ts$|ships/[^/]+/dressing/)', reachable: true },
+    },
+    {
       name: 'no-circular',
       severity: 'error',
       from: {},

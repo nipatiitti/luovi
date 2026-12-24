@@ -31,8 +31,14 @@ const spreaderTip = (y: 1 | -1): { spar: string; at: number; offset: [number, nu
   offset: [-(FRONT_FACE + 0.19), y * 0.83, 0],
 })
 /** The class model's eye bolts on the side deck (A.2.1, decision D3), the upper shrouds' aft of the lowers'. */
-const aftEyeBolt = (y: 1 | -1): [number, number, number] => [0.413, y * 1.006, 0.629]
-const forwardEyeBolt = (y: 1 | -1): [number, number, number] => [0.534, y * 0.992, 0.632]
+/** The rudder stock's ends, which the ship's dressing turns the tiller about: the A.3.3 bearing and the tiller head. */
+export const RUDDER_STOCK_FOOT: [number, number, number] = [-2.835, 0, -0.49]
+export const RUDDER_STOCK_HEAD: [number, number, number] = [-2.835, 0, 0.72]
+/** Where the tiller leaves the stock's head. */
+export const TILLER_HEEL: [number, number, number] = [-2.835, 0, 0.77]
+
+export const aftEyeBolt = (y: 1 | -1): [number, number, number] => [0.413, y * 1.006, 0.629]
+export const forwardEyeBolt = (y: 1 | -1): [number, number, number] => [0.534, y * 0.992, 0.632]
 
 const spreader = (id: string, y: 1 | -1): AuthoredShip['massItems'][number] => ({
   id,
@@ -196,20 +202,14 @@ export const massItems: AuthoredShip['massItems'] = [
     id: 'rudderStock',
     kind: 'rod',
     // Its height between the two is the class model's: the head's is estimated.
-    path: [
-      [-2.835, 0, -0.49],
-      [-2.835, 0, 0.72],
-    ],
+    path: [RUDDER_STOCK_FOOT, RUDDER_STOCK_HEAD],
     linearMass: 3.878,
     src: "CR2022 3.4.2, 25 mm solid stainless at 7.9 kg/dm^3, 3.878 kg/m, standing vertical on station 1/2 (A.1.1, A.3.3) from the A.3.3 bearing to the tiller head (the head's height estimated), as a rod",
   },
   {
     id: 'tiller',
     kind: 'rod',
-    path: [
-      [-2.835, 0, 0.77],
-      [-1.835, 0, 0.87],
-    ],
+    path: [TILLER_HEEL, [-1.835, 0, 0.87]],
     mass: 1.5075,
     src: "Estimate: the class model's tiller and extension, 1.0 m from the stock head rising 0.1 m, as a rod; CR2022 3.4.6 leaves it free",
   },

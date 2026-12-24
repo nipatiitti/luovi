@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./dressing": {
+      "types": "./dist/dressing.d.ts",
+      "default": "./dist/dressing.js"
     }
   },
   "files": [

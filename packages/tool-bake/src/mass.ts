@@ -40,8 +40,9 @@ const distance = (a: Vec3, b: Vec3): number => {
 
 /**
  * Where the rig puts its nodes and spar points at rest: a hull or free node where it is authored, a spar's point on the
- * straight line from its heel to its tip, a slide at its control's rest. A bending spar's rest is straight, as the rig
- * block draws it. `at` names the field a failure is reported at.
+ * straight line from its heel to its tip, a node standing off its spar by its offset from there, a slide at its
+ * control's rest. A bending spar's rest is straight, as the rig block draws it. `at` names the field a failure is
+ * reported at.
  */
 const restPlaces = (rig: RigDefinition) => {
   const nodes = new Map(rig.nodes.map((node) => [node.id, node]))
@@ -65,7 +66,7 @@ const restPlaces = (rig: RigDefinition) => {
       found.kind === 'hull' || found.kind === 'free'
         ? found.position
         : found.kind === 'spar'
-          ? sparPoint(found.spar, found.at, at)
+          ? add(sparPoint(found.spar, found.at, at), found.offset)
           : lerp(node(found.from, at), node(found.to, at), rests.get(found.control) ?? 0)
     placing.delete(name)
     return place

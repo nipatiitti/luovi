@@ -4,9 +4,9 @@ import type { AuthoredShip, CitedValue } from '@luovi/core'
 // the spinnaker as sail sets. Positions are the drawing's body frame: x forward from station 5, y to port, z up from the
 // construction waterline (KVL). The class model (the owner's H-boat model, read from the plans and rules its sources
 // list) gives the mast as a straight spar raked 4.912 degrees, the pose its digitiser solved for Fritz's 136 cm forestay
-// mark. The rig vocabulary puts every mast point on the mast's axis, so the gooseneck, the luff and the boom's fittings
-// sit half the 116 mm section forward of the aft face the class measures them from, and the backstay crane is the
-// point on the axis where it is fitted.
+// mark. The gooseneck, the luff and the boom's fittings are put on the mast's axis, half the 116 mm section forward of
+// the aft face the class measures them from. The backstay crane is not: its tip stands off the masthead where A.3.2
+// prints it, beyond the head and aft of the section, so the backstay pulls on the lever the plate gives it.
 
 const cited = (value: number, src: string): CitedValue => ({ value, src })
 
@@ -31,8 +31,17 @@ const AT_BAND1 = 0.55 / MAST_LENGTH
 const AT_HOUNDS = 7.545 / MAST_LENGTH
 /** The head of the main at band 3, its greatest height: CR2022 3.5.2.7, 8700 above band 1 (ORC2020 P 8.70). */
 const AT_BAND3 = 9.25 / MAST_LENGTH
-/** The backstay crane: A.3.2. */
-const AT_CRANE = 9.3 / MAST_LENGTH
+/**
+ * m up the mast from the heel to the tip of the backstay crane, the plate on the masthead: A.3.2 prints the tip at
+ * most 250 above band 3, which is 9.25 up, so the tip is 0.10 beyond the 9.4 masthead. The figure is a class maximum
+ * ("max") and the tip is taken at it.
+ */
+const CRANE_STATION = 9.5
+/**
+ * m from the mast's axis aft to the crane's tip, square to the mast: A.3.2 prints the tip at most 150 aft of the mast's
+ * aft face, a class maximum ("max") taken as the tip's place, and the face is half the section aft of the axis.
+ */
+const CRANE_AFT = 0.15 + MAST_FORE_AND_AFT / 2
 /** The spinnaker pole's ring: CR2022 3.5.4, 950 above band 1. */
 const AT_POLE = 1.5 / MAST_LENGTH
 /** The spinnaker halyard sheave: CR2022 3.5.2.16, at most 100 above band 2; the class model puts it 80 above. */
@@ -48,6 +57,12 @@ const onMast = (at: number): [number, number, number] => [
   HEEL[0] + at * (MASTHEAD[0] - HEEL[0]),
   0,
   HEEL[2] + at * (MASTHEAD[2] - HEEL[2]),
+]
+// The crane's tip from the masthead its plate is bolted to: on along the mast and aft square to it.
+const craneOffset: [number, number, number] = [
+  ((CRANE_STATION - MAST_LENGTH) * (MASTHEAD[0] - HEEL[0]) - CRANE_AFT * (MASTHEAD[2] - HEEL[2])) / MAST_LENGTH,
+  0,
+  ((CRANE_STATION - MAST_LENGTH) * (MASTHEAD[2] - HEEL[2]) + CRANE_AFT * (MASTHEAD[0] - HEEL[0])) / MAST_LENGTH,
 ]
 const gooseneck = onMast(AT_BAND1)
 // The boom starts square to the mast, the class model's measurement pose.
@@ -97,7 +112,7 @@ const base: RigPart = {
     { id: 'gooseneck', kind: 'spar', spar: 'mast', at: AT_BAND1 },
     { id: 'hounds', kind: 'spar', spar: 'mast', at: AT_HOUNDS },
     { id: 'mainHead', kind: 'spar', spar: 'mast', at: AT_BAND3 },
-    { id: 'crane', kind: 'spar', spar: 'mast', at: AT_CRANE },
+    { id: 'crane', kind: 'spar', spar: 'mast', at: 1, offset: craneOffset },
     // The deck and transom joint on the centreline, where the backstay's chainplate is: A.4.1, as the class model
     // reads it.
     { id: 'transom', kind: 'hull', position: [-3.91, 0, 0.6593] },
@@ -110,9 +125,11 @@ const base: RigPart = {
     { id: 'clewOut', kind: 'spar', spar: 'boom', at: 3.0 / BOOM_LENGTH },
     { id: 'mainClew', kind: 'slide', from: 'clewIn', to: 'clewOut', control: 'outhaul' },
     // The traveller under the boom's mainsheet fitting, 0.35 m each side: the class leaves the sheeting free (A.2.1)
-    // and the class model places it so, wide enough for Fritz's 25 cm to windward.
-    { id: 'travellerPort', kind: 'hull', position: [-1.6954, 0.35, 0.45] },
-    { id: 'travellerStarboard', kind: 'hull', position: [-1.6954, -0.35, 0.45] },
+    // and the class model places it so, wide enough for Fritz's 25 cm to windward. The node is the car's pin: A.2.1
+    // draws the track on a beam at seat level with its top 510 above KVL, and the pin stands 20 mm over it (Estimate:
+    // the pin height of a ball car of the track's size).
+    { id: 'travellerPort', kind: 'hull', position: [-1.6954, 0.35, 0.53] },
+    { id: 'travellerStarboard', kind: 'hull', position: [-1.6954, -0.35, 0.53] },
     { id: 'travellerCar', kind: 'slide', from: 'travellerStarboard', to: 'travellerPort', control: 'traveller' },
   ],
   spars: [
@@ -199,15 +216,15 @@ const base: RigPart = {
     },
   ],
   // A line control's range and rest are measured against its span with the boom square to the mast, the class model's
-  // measurement pose: the mainsheet's 0.93 m from the boom's fitting to the car, the vang's 0.97 m from the boom to the
-  // heel and the backstay's 10.49 m from the crane to the transom with the mast straight.
+  // measurement pose: the mainsheet's 0.85 m from the boom's fitting to the car, the vang's 0.97 m from the boom to the
+  // heel and the backstay's 10.57 m from the crane's tip to the transom with the mast straight.
   controls: [
     {
       id: 'mainsheet',
       kind: 'line',
-      min: 0.75,
+      min: 0.67,
       max: 4,
-      rest: 0.9,
+      rest: 0.82,
       src: 'Estimate: 0.18 m inside the span the tackle near two-blocked, out to 4 m past the 3.9 m span with the boom out square to the hull, and at rest sheeted 3 cm inside the span',
       rate: cited(1, 'Estimate: a hand hauling a 5:1 tackle'),
     },
@@ -241,9 +258,9 @@ const base: RigPart = {
     {
       id: 'backstay',
       kind: 'line',
-      min: 10.25,
-      max: 10.55,
-      rest: 10.49,
+      min: 10.33,
+      max: 10.63,
+      rest: 10.57,
       src: 'Estimate: at rest just taut on the span, hard on 0.24 m inside it (3.8 m of tail on the 16:1 cascade Fritz rigs), let off 6 cm slack',
       rate: cited(0.05, 'Estimate: a hand on the 16:1 cascade'),
     },

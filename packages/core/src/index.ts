@@ -90,6 +90,24 @@ export {
   parseAuthoredShip,
   type ParsedAuthoredShip,
 } from './contracts/authored.ts'
+export {
+  type Dressing,
+  DRESSING_VERSION,
+  type DressingFinish,
+  type DressingFitting,
+  type DressingInput,
+  type DressingPad,
+  type DressingPart,
+  type DressingPort,
+  dressingPorts,
+  type DressingRope,
+  type DressingWire,
+  nodeAtRest,
+  nodeBody,
+  parseDressing,
+  rigParts,
+  sparBody,
+} from './contracts/dressing.ts'
 export type { EnvironmentConstants, EnvironmentQuery } from './contracts/environment.ts'
 export type { SeaDescription, SpectrumParameters, WaveComponents } from './contracts/sea.ts'
 export {

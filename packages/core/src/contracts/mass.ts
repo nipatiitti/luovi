@@ -136,6 +136,8 @@ export const rodMass = (spar: FixedSpar): MassProperties => {
   return sumMasses([rod, { mass: -spar.tipMass, centre: tip, inertia: none }])
 }
 
+const add = (a: Vec3, b: Vec3 | undefined): Vec3 => (b === undefined ? a : [a[0] + b[0], a[1] + b[1], a[2] + b[2]])
+
 const lerp = (a: Vec3, b: Vec3, at: number): Vec3 => [
   a[0] + at * (b[0] - a[0]),
   a[1] + at * (b[1] - a[1]),
@@ -145,7 +147,8 @@ const lerp = (a: Vec3, b: Vec3, at: number): Vec3 => [
 /**
  * The spars fixed to the hull at both ends, which sim-rig leaves out of the rig's own weight but for a bending spar's
  * tip (ADR 0015, ADR 0016). A node is fixed when it is a hull node, a slide between fixed nodes at its control's rest,
- * or a point of a fixed spar that does not bend: every point of a bending spar rides its tip, and a free node moves.
+ * or a point of a fixed spar that does not bend, on its axis or standing off it: every point of a bending spar rides
+ * its tip, and a free node moves.
  * Throws ContractError for a node that names itself through others.
  */
 export const fixedSpars = (rig: RigDefinition): readonly FixedSpar[] => {
@@ -175,7 +178,8 @@ export const fixedSpars = (rig: RigDefinition): readonly FixedSpar[] => {
     if (node.kind === 'spar') {
       const spar = spars.get(node.spar)
       const held = spar === undefined || spar.flex !== undefined ? null : ends(spar)
-      at = held === null ? null : lerp(held[0], held[1], node.at)
+      // A fixed spar does not turn against the hull, so a node standing off it is where the drawing has it.
+      at = held === null ? null : add(lerp(held[0], held[1], node.at), node.offset)
     }
     if (node.kind === 'slide') {
       const from = place(node.from)

@@ -20,7 +20,9 @@ const place = (rig: RigDefinition, id: string): Point => {
   if (node.kind === 'spar') {
     const spar = rig.spars.find((candidate) => candidate.id === node.spar)
     if (spar === undefined) throw new Error(`The rig has no spar ${node.spar}`)
-    return lerp(place(rig, spar.heel), place(rig, spar.tip), node.at)
+    const onAxis = lerp(place(rig, spar.heel), place(rig, spar.tip), node.at)
+    const { offset } = node
+    return offset === undefined ? onAxis : [onAxis[0] + offset[0], onAxis[1] + offset[1], onAxis[2] + offset[2]]
   }
   const rest = rig.controls.find((control) => control.id === node.control)?.rest ?? 0
   return lerp(place(rig, node.from), place(rig, node.to), rest)
