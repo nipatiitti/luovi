@@ -286,12 +286,8 @@ fn crest_columns_main(@builtin(local_invocation_id) local: vec3u, @builtin(workg
     let sign = select(1.0, -1.0, ((ix + iy) & 1u) == 1u);
     let r = re[iy] * sign;
     let i = im[iy] * sign;
-        // The fourth channel is the squared envelope, so a mip holds the band's mean square steepness over its texel: the
-    // steepness of the wave group, which a single crest's own value flickers around.
-    let long = vec3f(r.x, i.x, r.y);
-    let short = vec3f(i.y, r.z, i.z);
-    textureStore(crests, vec2u(ix, iy), ${String(CREST_BANDS)}u * c, vec4f(long, dot(long, long)));
-    textureStore(crests, vec2u(ix, iy), ${String(CREST_BANDS)}u * c + 1u, vec4f(short, dot(short, short)));
+    textureStore(crests, vec2u(ix, iy), ${String(CREST_BANDS)}u * c, vec4f(r.x, i.x, r.y, 0.0));
+    textureStore(crests, vec2u(ix, iy), ${String(CREST_BANDS)}u * c + 1u, vec4f(i.y, r.z, i.z, 0.0));
   }
 }
 `
@@ -374,7 +370,7 @@ export interface TailFields {
    * cascade's whole.
    */
   readonly moments: GPUTextureView
-  /** (steepness, slope x, slope y, squared envelope) per crest band, CREST_BANDS layers per cascade, long band first, mipmapped. */
+  /** (steepness, slope x, slope y) per crest band, CREST_BANDS layers per cascade, long band first, mipmapped. */
   readonly crests: GPUTextureView
   /** The crest bands in layer order. */
   readonly crestBands: readonly CrestBand[]

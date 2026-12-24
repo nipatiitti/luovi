@@ -37,8 +37,8 @@ export interface SceneLayer {
     /** The sea's FFT, into a compute pass the scene opens. */
     readonly fft: (pass: GPUComputePassEncoder) => void
     /**
-     * The foam buffer's update, which renders into the layer's own target, so the layer opens exactly one pass itself
-     * with `timestampWrites`.
+     * The breaker field's update, which renders into the layer's own targets in passes the layer opens itself and
+     * carries `timestampWrites` across them.
      */
     readonly foam: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined) => void
   }

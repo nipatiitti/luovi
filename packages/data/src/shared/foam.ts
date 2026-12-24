@@ -61,63 +61,97 @@ export const whitecapCoverage: WhitecapCoverageTable = {
   upperLimit: { value: 25.1, src: `${brumer2017}, valid for U10N from 4.56 to 25.1 m/s` },
 }
 
-const scanlonWard2016 =
-  'Scanlon and Ward 2016 as Malila, Thomson, Breivik, Brown, Teixeira and Rogers 2022 quote them (eq. 12): the actively breaking share of whitecap cover is about a quarter of the total'
+const leckler2013 =
+  'Leckler, Ardhuin, Filipot and Mironov 2013, Ocean Modelling 70, 62-74, doi:10.1016/j.ocemod.2013.03.007'
+const reulChapron = `Reul and Chapron 2003 as ${leckler2013}, section 4, states them`
+const callaghan2012 = 'Callaghan, Deane, Stokes and Ward 2012, J. Geophys. Res. 117, C09015, doi:10.1029/2012JC008147'
+const callaghan2024 =
+  'Callaghan, Deane and Stokes 2024, J. Geophys. Res. Oceans 129, e2023JC020193, doi:10.1029/2023JC020193'
 
 /**
- * The whitecap model's constants (render-ocean whitecaps.ts). The two air-entrainment wavelengths are cited; the rest are
- * estimates set by eye against photographs of whitecapped seas and against the cover figures their sources name.
+ * The constants of a breaking wave's life (render-ocean whitecaps.ts). What a paper measured is cited; what no paper
+ * at hand measures is flagged as an estimate and says what it was set against.
  */
 export const whitecaps: WhitecapTable = {
-  shortestWave: {
-    value: 0.64,
-    src: 'Deike, Lenain and Melville 2017, Geophys. Res. Lett. 44, section 3: breakers that entrain no air typically have speeds below 1 to 2 m/s; 1 m/s is a 0.64 m deep-water wave',
+  entrainOnsetSpeed: {
+    value: 1.5,
+    src: `${leckler2013}, section 3: no bubbles are generated in the breaking of short waves, C below 1.5 to 2 m/s; the lower end`,
   },
-  fullWave: {
-    value: 2.55,
-    src: 'Sutherland and Melville 2015, J. Phys. Oceanogr. 45, section 3: the approximate lower limit of air-entraining breakers is c = 2 m/s, a 2.55 m deep-water wave',
+  entrainFullSpeed: {
+    value: 2,
+    src: `${leckler2013}, section 3: no bubbles are generated in the breaking of short waves, C below 1.5 to 2 m/s; the upper end`,
   },
   onsetSteepness: {
-    value: 0.17,
-    src: `Estimate, not yet seen on a GPU: re-fitted without pictures when the short waves took Banner 1990's level (ADR 0011, 2026-12-01 amendment). A CPU reconstruction of the rollers and their trails gives 1.5% and 3.4% cover on the 12 m/s and 27 m/s reference seas, against 1.4% and 4.2% from the same reconstruction at the earlier 0.21 on the earlier spectrum, whose pictures counted 1.20% and 6.1% against the 1.36% and 5.5% of ${brumer2017}`,
+    value: 0.33,
+    src: `Estimate: the steepness a k of the linear wave field at which the real crest reaches its limit. The limits measured on real crests are higher (a crest acceleration of 0.39 g, Chen, Jin and Yin 2017 as Donatini 2024 quotes them, and Miche 1944's a k of 0.44), since a real crest is sharper than its linear wave. Set by eye in the scenario tool against the cover of ${brumer2017}`,
   },
-  fullSteepness: {
-    value: 0.22,
-    src: 'Estimate: the width of the ramp from onset, set by eye so a breaking group has a soft edge',
+  crestPhaseLimit: {
+    value: 1.047,
+    src: `Phillips, Posner and Hansen 2001 as ${callaghan2012}, section 2.4, reports them: breaking can occur within 60 degrees of the long wave's crest`,
   },
-  pointOverGroup: {
-    value: 1.6,
-    src: "Estimate: the band's envelope is tested pointwise where the tail's is averaged over a wavelength, and a point's envelope passes a level a group's mean never reaches",
+  sustainShare: {
+    value: 0.6,
+    src: 'Estimate: a crest that has started to break goes on breaking well below the steepness it started at, and the breaker spreads along the crest as far as the crest stays this steep. No paper at hand measures where breaking ceases',
   },
-  groupWavelengths: {
-    value: 0.75,
-    src: 'Estimate: long enough that a crest breaks along its length in a dash, short enough to follow one wave group',
+  activePeriods: {
+    value: 0.8,
+    src: `${reulChapron}: the persistence time of active breaking is 0.8 T, T the period of the breaking wave`,
+  },
+  spreadShare: {
+    value: 0.5,
+    src: `Estimate: ${callaghan2024}, section 4, has breaking start on a confined part of the crest and spread along it, and Mironov 2009 as ${leckler2013} quotes him found active whitecaps to be ellipses of nearly constant eccentricity, so the spread scales with the phase speed. Neither gives the ratio`,
   },
   frontPhase: {
-    value: 0.55,
-    src: 'Estimate, by eye; with backPhase it keeps the roller near the 0.06 to 0.08 wavelengths an active whitecap spans across (whitecap geometry research, #41), 0.38 to 0.50 rad',
+    value: 1.2,
+    src: `Estimate: with backPhase the grown front spans 0.24 wavelengths, inside the 0.18 to 0.3 wavelengths of whitecap width ${leckler2013} fit (eq. 14, Table 1)`,
   },
-  backPhase: { value: 0.12, src: 'Estimate, by eye: the roller starts just behind the crest' },
-  trailDensity: {
-    value: 0.8,
-    src: 'Estimate, by eye: the foam right behind a roller is nearly as dense as the roller',
-  },
-  decayPeriods: {
+  backPhase: { value: 0.3, src: 'Estimate: the front starts just behind the crest; see frontPhase' },
+  layerSteepness: {
     value: 0.32,
-    src: `Estimate: with the roller's width it puts the fading foam at about three times the roller's cover. ${scanlonWard2016}. Callaghan et al. 2012 found the decay time unrelated to the breaker's speed (section 4.3), so the period scaling is not theirs`,
+    src: `${reulChapron}: the foam layer grows through active breaking to 0.4 c tau / 2 pi with tau = 0.8 T, which is 0.32 / k`,
   },
+  reliefShare: {
+    value: 0.3,
+    src: 'Estimate: the air a breaking front holds swells it above the unbroken surface by about its void fraction, a third of the layer',
+  },
+  decayAreaCoefficient: {
+    value: 2.45,
+    src: `${callaghan2012}, Table 3, period II (r = 0.81, the best of the four fits): decay time = 2.45 Ao^0.39 s, Ao the patch's largest area in m^2`,
+  },
+  decayAreaExponent: { value: 0.39, src: `${callaghan2012}, Table 3, period II` },
+  patchAreaCoefficient: {
+    value: 0.23,
+    src: `${callaghan2012}, Table 4, all periods (r = 0.88): Ao = 0.23 y^1.15, y the active breaking area in m^2, the distance the breaker ran times its crest length`,
+  },
+  patchAreaExponent: { value: 1.15, src: `${callaghan2012}, Table 4, all periods` },
   decayLimit: {
-    value: 3.5,
-    src: "Estimate inside the 1.4 to 4.8 s over which Callaghan, Deane, Stokes and Ward 2012's mean decay time varied between observation periods (J. Geophys. Res. 117, C09015, Table 5), the longest a wave's foam is taken to last; no reference sea has a breaking wave long enough to reach it",
+    value: 10.4,
+    src: `${callaghan2012}, section 5: the decay times of the 552 whitecaps ran from 0.2 to 10.4 s; the fit is not carried past the longest one measured`,
+  },
+  freshLifetimeShare: {
+    value: 0.667,
+    src: `Monahan and Zietlow 1969 as ${callaghan2012}, section 4.3.1, reports them: salt-water whitecaps persist 50% longer than fresh-water ones of the same size`,
+  },
+  plateauSalinity: {
+    value: 16,
+    src: `Peltzer and Griffin 1988 as ${callaghan2012}, section 4.3.1, reports them: foam life grows from 0 to 16 psu and changes insignificantly above. The growth between is taken as linear, which is an estimate`,
+  },
+  meanWidth: {
+    value: 0.18,
+    src: `${leckler2013}, eq. 14 and Table 1: whitecap cover is the breaking crest length times 0.18 of the breaker's wavelength in the wave-scale parameterization (0.3 in the saturation one)`,
+  },
+  layerOpticalDepth: {
+    value: 12,
+    src: 'Estimate, by eye: a front a quarter grown is already opaque white, and foam a twentieth as thick as a grown front is a veil the water shows through',
   },
   thinSheen: { value: 0.7, src: 'Estimate, by eye: thin foam is wet bubbles that still mirror the sky and glint' },
   thickSheen: {
     value: 0.25,
-    src: "Estimate, by eye: a roller's many layers of foam hide most of the water's reflection",
+    src: "Estimate, by eye: a front's many layers of foam hide most of the water's reflection",
   },
   plumePersistence: {
     value: 3,
-    src: 'Estimate, by eye: the bubbles under a whitecap keep the water pale after the surface foam has thinned',
+    src: 'Estimate, by eye: the small bubbles under a whitecap keep the water pale after the surface foam has thinned',
   },
   plumeBackscattering: {
     value: 0.05,

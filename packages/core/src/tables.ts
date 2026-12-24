@@ -69,35 +69,54 @@ export interface CoxMunkTable {
 }
 
 /**
- * The whitecap model's constants: which waves entrain air, how steep a wave group must be for its crests to spill, how
- * far the roller reaches and how long the foam it leaves lasts. Phases are radians of the breaking wave, zero at its crest.
+ * The constants of a breaking wave's life (render-ocean whitecaps.ts): which waves entrain air, how steep a crest must
+ * be to break, how its front travels and grows, and how the foam and the bubble plume it leaves decay. Phases are
+ * radians of the breaking wave, zero at its crest and positive down its forward face.
  */
 export interface WhitecapTable {
-  /** m, the wavelength below which a breaker entrains no air and leaves no foam. */
-  readonly shortestWave: CitedValue
-  /** m, the wavelength from which a breaker makes a full whitecap. */
-  readonly fullWave: CitedValue
-  /** The group steepness a k at which a crest starts to spill. */
+  /** m/s, the phase speed below which a breaker entrains no air and leaves no foam. */
+  readonly entrainOnsetSpeed: CitedValue
+  /** m/s, the phase speed from which a breaker makes a full whitecap. */
+  readonly entrainFullSpeed: CitedValue
+  /** The local steepness a k of the linear field at which a crest starts to break. */
   readonly onsetSteepness: CitedValue
-  /** The group steepness a k at which the breaker is fully developed. */
-  readonly fullSteepness: CitedValue
-  /** How much steeper a point's envelope must be than a group's mean for the same share of the sea to break. */
-  readonly pointOverGroup: CitedValue
-  /** Wavelengths over which a wave group's steepness is averaged. */
-  readonly groupWavelengths: CitedValue
-  /** rad the roller covers ahead of the crest when fully developed. */
+  /** rad, how far in phase from the dominant wave's crest a crest may still start to break. */
+  readonly crestPhaseLimit: CitedValue
+  /** The share of the onset steepness a crest must keep for its breaker to run on and to spread along it. */
+  readonly sustainShare: CitedValue
+  /** Periods of the breaking wave its active breaking lasts. */
+  readonly activePeriods: CitedValue
+  /** The speed a breaker spreads along its crest at, as a share of the wave's phase speed. */
+  readonly spreadShare: CitedValue
+  /** rad the fully grown front covers ahead of the crest. */
   readonly frontPhase: CitedValue
-  /** rad the roller covers behind the crest. */
+  /** rad the front covers behind the crest. */
   readonly backPhase: CitedValue
-  /** The density of the foam a full roller leaves on the water it passes, 1 being the roller's own. */
-  readonly trailDensity: CitedValue
-  /** Periods of the breaking wave over which the foam it leaves fades by e. */
-  readonly decayPeriods: CitedValue
-  /** s, the longest that fade takes. */
+  /** The thickness of a fully grown front's foam layer times the wavenumber of its wave. */
+  readonly layerSteepness: CitedValue
+  /** The share of the foam layer's thickness that stands above the unbroken surface. */
+  readonly reliefShare: CitedValue
+  /** s, the foam decay time of a patch of 1 m^2. */
+  readonly decayAreaCoefficient: CitedValue
+  /** The power of the patch's largest area (m^2) its decay time grows with. */
+  readonly decayAreaExponent: CitedValue
+  /** m^2, the largest foam area of a breaker whose active breaking area is 1 m^2. */
+  readonly patchAreaCoefficient: CitedValue
+  /** The power of the active breaking area (m^2) the largest foam area grows with. */
+  readonly patchAreaExponent: CitedValue
+  /** s, the longest foam decay time. */
   readonly decayLimit: CitedValue
+  /** How long fresh-water foam lasts, as a share of sea-water foam's life. */
+  readonly freshLifetimeShare: CitedValue
+  /** psu, the salinity from which foam lasts as long as on the ocean. */
+  readonly plateauSalinity: CitedValue
+  /** The mean whitecap width, active and decaying foam together, as a share of the breaking wave's length. */
+  readonly meanWidth: CitedValue
+  /** The optical depth of a fully grown front's foam layer: how many times over it hides the water under it. */
+  readonly layerOpticalDepth: CitedValue
   /** The share of the water's own reflection that still shows on thin foam. */
   readonly thinSheen: CitedValue
-  /** The share of the water's own reflection that still shows on a roller's thick foam. */
+  /** The share of the water's own reflection that still shows on a front's thick foam. */
   readonly thickSheen: CitedValue
   /** How many times longer than the foam above it a bubble plume shows. */
   readonly plumePersistence: CitedValue

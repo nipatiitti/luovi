@@ -58,6 +58,7 @@ export const startViewer = async (
     whitecaps,
     surfaceTension: balticWater.surfaceTension,
     waterDensity: balticWater.density,
+    salinity: balticWater.salinity,
   })
   const shipRenderer = createShipRenderer(renderer.layerTarget)
   const limit = gpu.device.limits.maxTextureDimension2D

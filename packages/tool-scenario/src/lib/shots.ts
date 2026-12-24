@@ -58,6 +58,12 @@ const aboard = (distance: number, lookToward: number, pitch: number, height = 2)
 /** A morning Sun in the east, over her leeward side, so the faces of her sails the leeward cameras see are lit. */
 const morning = { ...daylight, sunElevation: 35, sunBearing: 90 }
 
+/** 12 m up looking north and 25 degrees down, the Sun behind the eye: whitecaps a few to a hundred metres off. */
+const overWater: Camera = { mode: 'free', position: [0, 0, 12], yaw: toRadians(90), pitch: toRadians(-25) }
+
+/** Straight down from 40 m, 37 m of sea top to bottom: a whitecap's outline and the foam it leaves, without perspective. */
+const above: Camera = { mode: 'free', position: [0, 0, 40], yaw: toRadians(90), pitch: toRadians(-88) }
+
 const SHOT_VIEWS: readonly ShotView[] = [
   {
     name: 'hboat-leeward',
@@ -142,6 +148,39 @@ const SHOT_VIEWS: readonly ShotView[] = [
   { name: 'storm', label: 'Storm from the surface', scenario: 'Storm', camera: surface, view: 'orbit', ...daylight },
   { name: 'storm-300m', label: 'Storm from 300 m', scenario: 'Storm', camera: high, view: 'free', ...daylight },
   {
+    name: 'sailing-day-whitecaps',
+    label: 'Sailing day whitecaps from 12 m',
+    scenario: 'Sailing day',
+    camera: overWater,
+    view: 'free',
+    ...daylight,
+  },
+  {
+    name: 'gulf-whitecaps',
+    label: 'Gulf whitecaps from 12 m',
+    scenario: 'Gulf',
+    camera: overWater,
+    view: 'free',
+    ...daylight,
+  },
+  { name: 'gulf-above', label: 'Gulf from straight above', scenario: 'Gulf', camera: above, view: 'free', ...daylight },
+  {
+    name: 'storm-whitecaps',
+    label: 'Storm whitecaps from 12 m',
+    scenario: 'Storm',
+    camera: overWater,
+    view: 'free',
+    ...daylight,
+  },
+  {
+    name: 'storm-above',
+    label: 'Storm from straight above',
+    scenario: 'Storm',
+    camera: above,
+    view: 'free',
+    ...daylight,
+  },
+  {
     name: 'sunset',
     label: 'Gulf at sunset, Sun 3 degrees up in the west',
     scenario: 'Gulf',
@@ -202,9 +241,9 @@ export interface ShotsPage {
   read(): ShotResult
 }
 
-// Frames drawn before a view counts as settled: two seconds at 60 Hz, which runs the sea long enough for foam to build
-// up from its empty start (the storm's foam decays over seconds, data's foamDecayTime) and for the timer queries to land.
-const RUN_FRAMES = 120
+// Frames drawn before a view counts as settled: six seconds at 60 Hz, which runs the sea long enough for its breakers
+// to run their course and leave their foam from an empty start, and for the timer queries to land.
+const RUN_FRAMES = 360
 // Frames drawn after a pause, so the picture is of the frozen state rather than the frame the pause arrived on.
 const PAUSED_FRAMES = 30
 

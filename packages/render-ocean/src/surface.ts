@@ -9,7 +9,7 @@ import {
   ringTotal,
   surfacePhases,
 } from './clipmap.ts'
-import { createOceanFoam } from './foam.ts'
+import { BREAKER_SCALES, createOceanFoam, FOAM_LEVELS } from './foam.ts'
 import { type RingMesh, ringMesh } from './mesh.ts'
 import { defaultRenderOceanSettings, type OceanDebug, type RenderOceanSettings } from './settings.ts'
 import {
@@ -21,7 +21,7 @@ import {
 } from './shading.ts'
 import { cascadeWgsl, phaseWgsl, waveWgsl, wrap } from './shared.ts'
 import { createOceanTail, MAX_CASCADES, type TailFields } from './tail.ts'
-import { CREST_BANDS, whitecapWgsl } from './whitecaps.ts'
+import { bandStatistics, breakerScales } from './whitecaps.ts'
 
 // The sea surface draw: every ring of the clipmap as one indexed draw of the shared ring mesh, the band summed per vertex
 // and the tail's cascades sampled where the ring resolves them (ADR 0011). render-ocean may not import render-scene (both
@@ -65,8 +65,8 @@ export interface OceanFrame {
   readonly debug: OceanDebug
   /**
    * Foam stamps for the frame: world x, y, radius (m) and density per stamp, at most MAX_FOAM_STAMPS. None are sent yet; hull
-   * contact from render-ship sends them at step 2. They land at undisplaced positions, where the buffer stores foam, so
-   * a sender holding a displaced point inverts the displacement first.
+   * contact from render-ship sends them at step 2. They land at undisplaced positions, where the breaker field stores
+   * foam, so a sender holding a displaced point inverts the displacement first.
    */
   readonly foamStamps?: Float64Array
 }
@@ -90,8 +90,8 @@ export interface OceanSurface {
   /** The tail's evolution, FFT and mips into an open compute pass, before the surface draws. */
   encodeTail(pass: GPUComputePassEncoder): void
   /**
-   * The foam buffer's update as one render pass of its own, carrying `timestampWrites`; the pass exists in every frame,
-   * empty when foam is off, so the foam's timing always has its line.
+   * The breaker field's update as one render pass of its own, carrying `timestampWrites`; the pass exists in every
+   * frame, empty when foam is off, so the foam's timing always has its line.
    */
   encodeFoam(encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined): void
   /** Encodes the surface into an open scene pass; `sceneGroups` are the bind groups for `sceneLayouts`. */
@@ -109,11 +109,9 @@ const RING_FLOATS = 16
 /**
  * Where each field of the `Ocean` uniform starts, in 4-byte words; the WGSL struct below lists them in this order. After
  * the cascades come the shading constants (band covariance with the refractive index, Cox and Munk covariance with the
- * backscattering, absorption) and the foam's (window, sampling offset with threshold and lifetime reflectance, albedos).
+ * backscattering, absorption) and the foam's (the breaker field's windows, the foam's reflectances, the whitecap and
+ * lace constants, then a vec4 per wave scale).
  */
-/** Crest bands the surface tests for whitecaps: the CPU band as one, then each cascade's. */
-const CREST_BAND_SLOTS = 1 + CREST_BANDS * MAX_CASCADES
-
 const OCEAN_WORD = (() => {
   const shading = 28 + 4 * MAX_CASCADES
   const foam = shading + 12
@@ -128,28 +126,24 @@ const OCEAN_WORD = (() => {
     cascades: 28,
     shading,
     coxMunk: shading + 4,
-    foamWindow: foam,
-    /** foam_sample.z: the threshold, then the lifetime, fresh and thin reflectances. */
-    foamThreshold: foam + 6,
-    /** The whitecap model's constants as three vec4, then a vec4 per crest band, the band's first. */
-    whitecap: foam + 12,
-    crestBands: foam + 24,
-    end: foam + 24 + 4 * CREST_BAND_SLOTS,
+    foamWindows: foam,
+    foamOffsets: foam + 4 * FOAM_LEVELS,
+    foamShade: foam + 8 * FOAM_LEVELS,
+    whitecap: foam + 8 * FOAM_LEVELS + 4,
+    lace: foam + 8 * FOAM_LEVELS + 8,
+    scales: foam + 8 * FOAM_LEVELS + 12,
+    end: foam + 8 * FOAM_LEVELS + 12 + 4 * BREAKER_SCALES,
   } as const
 })()
 
 const OCEAN_UNIFORM_BYTES = 4 * OCEAN_WORD.end
 
-/** Anisotropic taps the crest fields are sampled with. */
-const CREST_ANISOTROPY = 16
 /** Cells of the foam lace's coarse grid before it repeats; the fine grid is a third of the coarse cell. */
 const LACE_PERIOD = 1024
 const LACE_FINE = 3
 /** Times longer the lace's cells are along the waves' direction of travel than across it. */
 const LACE_STRETCH = 3
-/** The share of the foam a roller leaves that the lace keeps on average, for the expected cover of unresolved waves. */
-const TRAIL_COVER = 0.3
-/** Where across the foam buffer's half-width its foam starts to fade out, so the buffer's edge never shows. */
+/** Where across a breaker field level's half-width its state starts to fade out, so the level's edge never shows. */
 const FOAM_FADE_START = 0.75
 
 const surfaceWgsl = (sceneWgsl: string, whitecaps: WhitecapTable): string => /* wgsl */ `
@@ -157,7 +151,6 @@ ${sceneWgsl}
 ${phaseWgsl}
 ${waveWgsl}
 ${cascadeWgsl}
-${whitecapWgsl(CREST_BAND_SLOTS)}
 
 struct Ocean {
   view_projection: mat4x4f,
@@ -177,22 +170,20 @@ struct Ocean {
   cox_munk: vec4f,
   // Absorption of the water per channel, 1/m.
   absorption: vec4f,
-  // The foam buffer's first corner from the origin (m), its side (m), and 1 when foam is drawn.
-  foam_window: vec4f,
-  // The origin modulo the buffer's side (m), the breaking threshold, and the lifetime-average foam reflectance.
-  foam_sample: vec4f,
-  // Foam reflectance fresh and thin.
-  foam_albedo: vec4f,
-  // The onset and full steepness of a breaking group, and the unit vector the waves travel along.
+  // Per level of the breaker field, the fine one first: its first corner from the origin (m), its side (m) and its
+  // texel (m).
+  foam_windows: array<vec4f, ${String(FOAM_LEVELS)}>,
+  // Per level: the origin modulo its side (m).
+  foam_offsets: array<vec4f, ${String(FOAM_LEVELS)}>,
+  // 1 when foam is drawn, then foam's reflectance averaged over a whitecap's life, fresh and thin.
+  foam_shade: vec4f,
+  // The onset steepness, the mean whitecap width as a share of the wavelength, and the unit vector the waves travel along.
   whitecap: vec4f,
-  // The roller's phase ahead of and behind the crest (rad), and the clipmap origin modulo the lace's period (m).
-  whitecap_shape: vec4f,
-  // The plume's backscattering (1/m) and persistence, the lace's coarse cell (m).
-  whitecap_plume: vec4f,
-  // Per crest band, the CPU band first: the steepness variance, the mean wavenumber (rad/m), the phase over which its
-  // foam fades by e (rad), and the share of a full whitecap's foam its breakers make: 1 for long waves, falling to 0
-  // across the wavelengths too short to entrain air, where a breaker leaves only a fleck.
-  crest_bands: array<vec4f, ${String(CREST_BAND_SLOTS)}>,
+  // The clipmap origin modulo the lace's period (m), the lace's coarse cell (m) and the plume's backscattering (1/m).
+  lace: vec4f,
+  // Per wave scale, the CPU band first: the steepness variance, the wavenumber (rad/m) and the share of a full
+  // whitecap's foam its breakers make.
+  scales: array<vec4f, ${String(BREAKER_SCALES)}>,
 }
 
 struct Ring {
@@ -219,13 +210,10 @@ struct Ring {
 @group(2) @binding(7) var tail_sampler: sampler;
 // The slope's second moments per cascade layer: (sx^2, sy^2, sx sy).
 @group(2) @binding(8) var moments: texture_2d_array<f32>;
-// Near-field foam density, indexed by undisplaced position (foam.ts).
-@group(2) @binding(9) var foam: texture_2d<f32>;
-// (steepness, slope x, slope y, squared envelope) per crest band, ${String(CREST_BANDS)} layers per cascade (tail.ts).
-@group(2) @binding(10) var crests: texture_2d_array<f32>;
-// Seen at a grazing angle a whitecap is a dash a pixel or two high and many wide, so the crest fields keep sixteen taps
-// of anisotropy where the drawn fields make do with four.
-@group(2) @binding(11) var crest_sampler: sampler;
+// The breaker field, a layer per level, indexed by undisplaced position (foam.ts): (strength, age, scale, front cover)
+// and (plume, foam, decay rate, front relief in m).
+@group(2) @binding(9) var carriers: texture_2d_array<f32>;
+@group(2) @binding(10) var waters: texture_2d_array<f32>;
 
 struct Varying {
   @builtin(position) position: vec4f,
@@ -247,8 +235,6 @@ struct Varying {
   @location(8) unresolved: vec4f,
   // The divergence of the band displacement the vertex carries: the long waves' share of the surface's Jacobian.
   @location(9) band_divergence: f32,
-  // The carried band's crest fields, its steepness sum a k cos and its linear slope.
-  @location(10) crest: vec3f,
 }
 
 // Where cascade c samples the point x from the clipmap origin.
@@ -256,29 +242,19 @@ fn tail_uv(c: u32, x: vec2f) -> vec2f {
   return cascade_uv(ocean.cascades[c], x);
 }
 
-fn crest_band(b: u32) -> vec4f {
-  return ocean.crest_bands[b];
+// The breaker field's state at x from the clipmap origin, on one level: the front's cover, the foam, the plume and the
+// front's relief (m).
+fn breakers_at(level: u32, x: vec2f) -> vec4f {
+  let uv = (x + ocean.foam_offsets[level].xy) / ocean.foam_windows[level].z;
+  let water = textureSampleLevel(waters, tail_sampler, uv, level, 0.0);
+  return vec4f(textureSampleLevel(carriers, tail_sampler, uv, level, 0.0).w, water.y, water.x, water.w);
 }
 
-fn whitecap_steepness() -> vec4f {
-  return ocean.whitecap;
-}
-
-fn whitecap_shape() -> vec4f {
-  return ocean.whitecap_shape;
-}
-
-// Crest band j of cascade c over the pixel's footprint.
-fn crest_pixel(c: u32, j: u32, x: vec2f) -> vec3f {
-  return textureSample(crests, crest_sampler, tail_uv(c, x), ${String(CREST_BANDS)}u * c + j).xyz;
-}
-
-// The root mean square envelope steepness of crest band j of cascade c around x: the squared envelope averaged over
-// about a wavelength, from the mip whose texel is that wide, or the pixel's own footprint when that is wider.
-fn crest_group(c: u32, j: u32, x: vec2f, wavenumber: f32, sampled: f32) -> f32 {
-  let texel = ocean.cascades[c].x / f32(textureDimensions(crests).x);
-  let lod = max(log2(max(${String(whitecaps.groupWavelengths.value)} * TAU / wavenumber, sampled) / texel), 0.0);
-  return sqrt(textureSampleLevel(crests, tail_sampler, tail_uv(c, x), ${String(CREST_BANDS)}u * c + j, lod).w);
+// 1 inside a level's window, falling to 0 across its outer quarter.
+fn window_weight(level: u32, x: vec2f) -> f32 {
+  let window = ocean.foam_windows[level];
+  let from_centre = abs((x - window.xy) / window.z * 2.0 - 1.0);
+  return 1.0 - clamp((max(from_centre.x, from_centre.y) - ${String(FOAM_FADE_START)}) / ${String(1 - FOAM_FADE_START)}, 0.0, 1.0);
 }
 
 // pcg2d (Jarzynski and Olano 2020) of a cell's integer coordinates, as a point in the unit square: algorithm
@@ -348,8 +324,6 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) slot:
   var slope = vec2f(0.0);
   var stretch = vec3f(0.0); // d(shift.x)/dx, d(shift.x)/dy = d(shift.y)/dx, d(shift.y)/dy
   var band_divergence = 0.0;
-  var crest_steepness = 0.0;
-  var crest_slope = vec2f(0.0);
   // Rings are ordered by carry, so a ring that carries nothing also morphs towards a ring that carries nothing.
   if (ring.carry > 0.0 && ocean.band != 0u) {
     let row = slot * ocean.count;
@@ -371,9 +345,7 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) slot:
       slope -= a * s * wave.k;
       stretch -= d * c * vec3f(wave.k.x * wave.k.x, wave.k.x * wave.k.y, wave.k.y * wave.k.y);
       band_divergence += wave_divergence(wave, d, c);
-      crest_steepness += a * wave.magnitude * c;
     }
-    crest_slope = slope;
   }
   if (ring.carry > 0.0) {
     let carried = mix(ring.cascades, rings[slot + 1u].cascades, morph);
@@ -398,6 +370,18 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) slot:
   if (ring.carry > 0.0) {
     unresolved = mix(unresolved, rings[slot + 1u].unresolved, morph);
   }
+  if (ocean.foam_shade.x != 0.0) {
+    // A breaking front stands above the unbroken surface (foam.ts), drawn from the finest level that holds the vertex
+    // and whose texel the ring's spacing resolves.
+    let drawn_spacing = mix(1.0, 2.0, morph) * ring.spacing;
+    var left = 1.0;
+    for (var level = 0u; level < ${String(FOAM_LEVELS)}u; level++) {
+      let weight = window_weight(level, position)
+        * (1.0 - smoothstep(1.0, 2.0, drawn_spacing / ocean.foam_windows[level].w));
+      height += left * weight * breakers_at(level, position).w;
+      left *= 1.0 - weight;
+    }
+  }
   height -= curvature_drop(from_eye);
   slope -= from_eye / planet_radius();
   let relative = vec3f(position + shift, height);
@@ -414,7 +398,6 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) slot:
     position,
     unresolved,
     band_divergence,
-    vec3f(crest_steepness, crest_slope),
   );
 }
 
@@ -505,23 +488,9 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
   // by: the band's carried divergence and each cascade's filtered mean.
   var jacobian = 1.0 + in.band_divergence;
   let whole = i32(textureNumLevels(moments)) - 1;
-  // Every crest band's steepness and slope here, the band's from the vertex stage first.
-  var crest_s: array<f32, ${String(CREST_BAND_SLOTS)}>;
-  var crest_g: array<vec2f, ${String(CREST_BAND_SLOTS)}>;
-  crest_s[0] = in.crest.x;
-  crest_g[0] = in.crest.yz;
   let foot_x = dpdx(in.lagrangian);
   let foot_y = dpdy(in.lagrangian);
   for (var c = 0u; c < ocean.cascade_count; c++) {
-    for (var j = 0u; j < ${String(CREST_BANDS)}u; j++) {
-      let slot = 1u + ${String(CREST_BANDS)}u * c + j;
-      // A band too short to whitecap is never read, so it is not sampled either.
-      if (ocean.crest_bands[slot].w > 0.0) {
-        let field = crest_pixel(c, j, in.lagrangian);
-        crest_s[slot] = field.x;
-        crest_g[slot] = field.yz;
-      }
-    }
     let uv = tail_uv(c, in.lagrangian);
     let derivative = textureSample(derivatives, tail_sampler, uv, c);
     let second = textureSample(moments, tail_sampler, uv, c);
@@ -534,102 +503,88 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
       drawn += textureLoad(moments, vec2i(0), c, whole).xyz - vec3f(tile_mean * tile_mean, tile_mean.x * tile_mean.y);
     }
   }
-  // The near buffer, sampled before any branch since sampling needs uniform control flow.
-  let window = ocean.foam_window;
-  // Four taps half a texel apart, a tent three texels wide, so the buffer's grid does not show in the foam's outline.
-  let foam_uv = (in.lagrangian + ocean.foam_sample.xy) / window.z;
-  let foam_step = 0.5 / f32(textureDimensions(foam).x);
-  let density = 0.25 * (textureSample(foam, tail_sampler, foam_uv + vec2f(foam_step, foam_step)).r
-    + textureSample(foam, tail_sampler, foam_uv + vec2f(-foam_step, foam_step)).r
-    + textureSample(foam, tail_sampler, foam_uv + vec2f(foam_step, -foam_step)).r
-    + textureSample(foam, tail_sampler, foam_uv + vec2f(-foam_step, -foam_step)).r);
-  // The rollers of the crest bands here (whitecaps.ts) and the foam earlier rollers left on this
-  // water, from the buffer.
+  // The breaker field's state on this water (foam.ts), from the finest level the pixel lies inside and whose texel it
+  // resolves, each coarser level taking over as the pixel's footprint grows to its texel. The lace and the field, which
+  // have no direction, blur with the footprint's area.
   let footprint = max(length(foot_x), length(foot_y));
-  // What the crest sampler's anisotropic filter averages a crest field over.
-  let sampled = max(footprint / ${String(CREST_ANISOTROPY)}.0, min(length(foot_x), length(foot_y)));
-  // A pixel's width in the wave's phase is its footprint along the direction of travel; the lace, which has no
-  // direction, blurs with the footprint's area.
-  let travel = ocean.whitecap.zw;
-  let travel_footprint = abs(dot(foot_x, travel)) + abs(dot(foot_y, travel));
   let lace_footprint = sqrt(footprint * min(length(foot_x), length(foot_y)));
-  let onset = ocean.whitecap.x;
-  let full = ocean.whitecap.y;
-  let band_count = 1u + ${String(CREST_BANDS)}u * ocean.cascade_count;
-  var groups: array<f32, ${String(CREST_BAND_SLOTS)}>;
-  var resolved: array<f32, ${String(CREST_BAND_SLOTS)}>;
-  var breaking = false;
-  // The steepness of every longer wave here, and the share of the surface the bands this pixel cannot resolve leave clear.
-  var longer = 0.0;
-  var clear_far = 1.0;
-  let band_slope = max(ocean.band_covariance.x + ocean.band_covariance.y, 1e-12);
-  for (var b = 0u; b < band_count; b++) {
-    let info = ocean.crest_bands[b];
-    let lift = clamp(1.0 + longer, 0.6, 1.5);
-    longer += crest_s[b];
-    // The group's steepness: for a tail band the envelope's mean over a wavelength. The band's envelope is not
-    // averaged, and a point's envelope passes a level a group's mean never reaches.
-    var group = length(vec3f(crest_s[b], crest_g[b])) / ${String(whitecaps.pointOverGroup.value)};
-    var share = clamp(1.0 - (in.unresolved.x + in.unresolved.y) / band_slope, 0.0, 1.0);
-    if (b > 0u && info.w > 0.0) {
-      let c = (b - 1u) / ${String(CREST_BANDS)}u;
-      group = crest_group(c, (b - 1u) % ${String(CREST_BANDS)}u, in.lagrangian, info.y, sampled);
-      share = 1.0 - smoothstep(0.5, 1.5, info.y * sampled);
+  let travel = ocean.whitecap.zw;
+  var levels: array<f32, ${String(FOAM_LEVELS)}>;
+  var state = vec4f(0.0);
+  var left = 1.0;
+  for (var level = 0u; level < ${String(FOAM_LEVELS)}u; level++) {
+    let texel = ocean.foam_windows[level].w;
+    var weight = window_weight(level, in.lagrangian);
+    if (level + 1u < ${String(FOAM_LEVELS)}u) {
+      weight *= 1.0 - clamp(log2(max(lace_footprint / texel, 1.0)) / log2(ocean.foam_windows[level + 1u].w / texel), 0.0, 1.0);
     }
-    groups[b] = group;
-    resolved[b] = select(0.0, share, info.w > 0.0);
-    breaking = breaking || (lift * lift * group > onset && resolved[b] > 0.0);
-    // The envelope's square is exponential with mean twice the variance, so this is the share of the band's groups
-    // steeper than half way up the ramp, times the share of a breaking wave its foam covers.
-    let middle = 0.5 * (onset + full) / (lift * lift);
-    let spilling = exp(-middle * middle / max(2.0 * info.x, 1e-9));
-    let duty = info.w * (0.5 * ocean.whitecap_shape.x + ocean.whitecap_shape.y + ${String(TRAIL_COVER)} * info.z) / TAU;
-    clear_far *= 1.0 - (1.0 - share) * spilling * duty;
+    levels[level] = left * weight;
+    state += levels[level] * breakers_at(level, in.lagrangian);
+    left *= 1.0 - weight;
   }
-  // The foam the buffer holds on this water, fading out over the window's outer quarter.
-  let from_centre = abs((in.lagrangian - window.xy) / window.z * 2.0 - 1.0);
+  let front = state.x;
   // Foam is carried by the water under it: where the short waves squeeze the surface the foam gathers, where they
   // stretch it the foam thins, by the surface's own Jacobian, so ripples move through a patch instead of under it.
-  let laid = density / clamp(jacobian, 0.4, 2.5)
-    * (1.0 - clamp((max(from_centre.x, from_centre.y) - ${String(FOAM_FADE_START)}) / ${String(1 - FOAM_FADE_START)}, 0.0, 1.0));
-  var rollers = vec3f(0.0);
+  let laid = state.y / clamp(jacobian, 0.4, 2.5);
+  // The slope of the front's relief, from its change across the pixel's footprint.
+  let relief_across = vec2f(dpdx(state.w), dpdy(state.w));
+  let footprint_area = foot_x.x * foot_y.y - foot_x.y * foot_y.x;
+  var relief_slope = vec2f(0.0);
+  if (abs(footprint_area) > 1e-12) {
+    relief_slope = vec2f(relief_across.x * foot_y.y - relief_across.y * foot_x.y,
+      relief_across.y * foot_x.x - relief_across.x * foot_y.x) / footprint_area;
+  }
+  // The share of the surface left clear by the wave scales the field does not hold here, whose whitecaps show as their
+  // expected cover. A scale's squared local steepness is exponential with mean twice its variance, so the exponential
+  // below is the share of its crests steeper than the onset, and a breaking wave's foam covers the mean whitecap width
+  // of its length (Leckler et al. 2013, eq. 14).
+  var clear_far = 1.0;
+  let onset = ocean.whitecap.x;
+  for (var b = 0u; b < ${String(BREAKER_SCALES)}u; b++) {
+    let info = ocean.scales[b];
+    var held = 0.0;
+    for (var level = 0u; level < ${String(FOAM_LEVELS)}u; level++) {
+      held += levels[level] * (1.0 - smoothstep(0.5, 1.5, info.y * ocean.foam_windows[level].w));
+    }
+    let breaking = exp(-onset * onset / max(2.0 * info.x, 1e-9));
+    clear_far *= 1.0 - (1.0 - held) * info.z * ocean.whitecap.y * breaking;
+  }
   // Where there is too little foam to be worth the lace's cells, the lace reads as all hole.
   var lace = 1.0;
   // How bright the foam's own texture makes it here: its clumps of bubbles, where the eye is close enough to see them.
   var froth = 1.0;
-  if (breaking || laid > 0.004) {
+  if (max(front, laid) > 0.004) {
     // The lace's grid lies along the direction of travel, its cells longer that way, so the thinning foam streaks downwind.
-    let cell = ocean.whitecap_plume.z;
-    let along = dot(in.lagrangian, travel) + ocean.whitecap_shape.z;
-    let across = dot(in.lagrangian, vec2f(-travel.y, travel.x)) + ocean.whitecap_shape.w;
+    let cell = ocean.lace.z;
+    let along = dot(in.lagrangian, travel) + ocean.lace.x;
+    let across = dot(in.lagrangian, vec2f(-travel.y, travel.x)) + ocean.lace.y;
     let at = vec2f(along / (${String(LACE_STRETCH)}.0 * cell), across / cell);
-    let fine = cellular(at * ${String(LACE_FINE)}.0, ${String(LACE_PERIOD * LACE_FINE)}.0);
+    let fine_cells = cellular(at * ${String(LACE_FINE)}.0, ${String(LACE_PERIOD * LACE_FINE)}.0);
     // The fine cells bend the coarse ones' walls, which would otherwise be a honeycomb of straight edges.
-    let coarse = cellular(at + 0.35 * (fine - 0.4), ${String(LACE_PERIOD)}.0);
+    let coarse_cells = cellular(at + 0.35 * (fine_cells - 0.4), ${String(LACE_PERIOD)}.0);
     // Patches four cells across open and close together, so the holes do not open as an even grid of dots, and cells a
     // ninth of the coarse ones give the foam its bubbles where the eye is close enough to see them.
     let clump = cellular(at * 0.25, ${String(LACE_PERIOD / 4)}.0);
     let bubble = cellular(at * ${String(LACE_FINE * LACE_FINE)}.0, ${String(LACE_PERIOD * LACE_FINE * LACE_FINE)}.0);
     let bubbles = 1.0 - clamp(${String(LACE_FINE * LACE_FINE)}.0 * lace_footprint / cell, 0.0, 1.0);
-    lace = clamp(0.85 * (coarse.y - coarse.x) + 0.45 * (fine.y - fine.x) + 0.2 * (clump.x - 0.45)
+    lace = clamp(0.85 * (coarse_cells.y - coarse_cells.x) + 0.45 * (fine_cells.y - fine_cells.x) + 0.2 * (clump.x - 0.45)
       + 0.3 * bubbles * (bubble.y - bubble.x - 0.3), 0.0, 1.0);
-    froth = 1.0 + bubbles * (0.9 * bubble.x - 0.3) + 0.5 * (fine.x - 0.35);
-    if (breaking) {
-      rollers = whitecap_rollers(&crest_s, &crest_g, &groups, &resolved, band_count, coarse.x, travel_footprint);
-    }
+    froth = 1.0 + bubbles * (0.9 * bubble.x - 0.3) + 0.5 * (fine_cells.x - 0.35) + 0.4 * (clump.x - 0.45);
   }
-  // Foam density, 1 in a long wave's roller; its thickness, which sets how much light it returns; and the bubble plume
+  // Foam density, 1 under a breaking front; its thickness, which sets how much light it returns; and the bubble plume
   // under it, which outlasts the foam.
-  let whitecap = max(rollers.x, laid);
-  let thickness = max(rollers.y, laid);
-  let plume = max(rollers.y, clamp(ocean.whitecap_plume.y * laid, 0.0, 1.0));
+  let whitecap = max(front, laid);
+  let thickness = clamp(laid, 0.0, 1.0);
+  let plume = clamp(state.z, 0.0, 1.0);
   // The patch opens into lace as it thins: foam stays where the cell walls are, and the holes grow from the cells' own
   // points. Where a pixel holds many cells it shows their mean cover.
-  let lace_blur = clamp(lace_footprint / ocean.whitecap_plume.z, 0.0, 1.0);
+  let lace_blur = clamp(lace_footprint / ocean.lace.z, 0.0, 1.0);
   let lace_edge = 1.1 * whitecap;
   let lace_width = mix(0.04, 0.5, lace_blur);
+  // A thin layer of foam is a veil: the share of the light it stops grows with its thickness as an optical depth does.
+  let veil = 1.0 - exp(-${String(whitecaps.layerOpticalDepth.value)} * max(thickness, 0.25 * front));
   let whitecap_cover = mix(1.0 - smoothstep(lace_edge - lace_width, lace_edge + lace_width, lace), clamp(lace_edge, 0.0, 1.0), lace_blur)
-    * step(1e-4, whitecap);
+    * step(1e-4, whitecap) * veil;
   let sigma = clamp_covariance(variance) + clamp_covariance(ocean.cox_munk.xyz - drawn);
   let surface = cross(vec3f(in.tangent_x.xy, slope.x), vec3f(in.tangent_y.xy, slope.y));
   // The pixel's mean slope: the drawn surface's, horizontal stretch included.
@@ -706,7 +661,7 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
   let sun_in = light.sun * (1.0 - fresnel(cos_sun, n)) / mu_s;
   let sky_in = light.sky * (1.0 - fresnel(1.0, n));
   // A bubble plume scatters as the water's own particles do, only far more of it.
-  let scattering = backscattering + plume * ocean.whitecap_plume.x * select(0.0, 1.0, window.w != 0.0);
+  let scattering = backscattering + plume * ocean.lace.w * ocean.foam_shade.x;
   let extinction = ocean.absorption.xyz + scattering;
   let below = scattering / TAU / extinction * (sun_in * mu_s / (mu_s + mu_v) + sky_in / (1.0 + mu_v));
   // Out through the surface, the radiance diluted by n^2 as the cone widens.
@@ -714,16 +669,18 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
 
   // Foam covers a fraction of the pixel and scatters as a Lambertian surface lit through the mean facet.
   var water = reflected + glitter + body;
-  if (window.w != 0.0) {
-    // The rollers and the foam the buffer holds, bright where it is thick and dim where it is thin, and the bands this
-    // pixel cannot resolve at their expected cover and the lifetime reflectance.
+  if (ocean.foam_shade.x != 0.0) {
+    // The fronts and the foam the field holds, bright where it is thick and dim where it is thin, lit on the front's
+    // own relief; and the wave scales the field does not hold here at their expected cover and the lifetime reflectance.
     let far = 1.0 - clear_far;
-    let cap_albedo = mix(ocean.foam_albedo.y, ocean.foam_albedo.x, thickness) * froth;
+    let cap_albedo = mix(ocean.foam_shade.w, ocean.foam_shade.z, thickness) * froth;
     let clear = (1.0 - whitecap_cover) * (1.0 - far);
-    let lit = whitecap_cover * cap_albedo + (1.0 - whitecap_cover) * far * ocean.foam_sample.w;
+    let cap_light = sun_and_sky_irradiance(world, facet_normal(mean + relief_slope));
+    let lit = whitecap_cover * cap_albedo * (cap_light.sun + cap_light.sky)
+      + (1.0 - whitecap_cover) * far * ocean.foam_shade.y * (light.sun + light.sky);
     // Foam hides the water's body, but its wet bubbles still mirror the sky and glint, less so the thicker it lies.
     let sheen = whitecap_cover * mix(${String(whitecaps.thinSheen.value)}, ${String(whitecaps.thickSheen.value)}, thickness);
-    water = (reflected + glitter) * (clear + sheen) + body * clear + lit * (light.sun + light.sky) / ${String(Math.PI)};
+    water = (reflected + glitter) * (clear + sheen) + body * clear + lit / ${String(Math.PI)};
   }
 
   var color = water * in.transmittance + in.in_scatter;
@@ -739,66 +696,6 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
   return vec4f(color, 1.0);
 }
 `
-
-/**
- * The whitecap model's constants and every crest band's statistics as the `Ocean` uniform lays them out
- * from `whitecap` on, and the rate (1/s) at which each band's foam fades, for the foam buffer. The CPU band counts as
- * one crest band.
- */
-const whitecapUniform = (
-  sea: SeaDescription | null,
-  tail: TailFields,
-  whitecaps: WhitecapTable,
-): { readonly values: number[]; readonly fadeRates: number[] } => {
-  const direction = sea?.spectrum.meanDirection ?? 0
-  const head = [
-    whitecaps.onsetSteepness.value,
-    whitecaps.fullSteepness.value,
-    Math.cos(direction),
-    Math.sin(direction),
-    whitecaps.frontPhase.value,
-    whitecaps.backPhase.value,
-    0,
-    0,
-    whitecaps.plumeBackscattering.value,
-    whitecaps.plumePersistence.value,
-    whitecaps.laceCell.value,
-    0,
-  ]
-  const bands = new Array<number>(4 * CREST_BAND_SLOTS).fill(0)
-  const fadeRates = new Array<number>(CREST_BAND_SLOTS).fill(0)
-  if (sea === null) return { values: [...head, ...bands], fadeRates }
-  const frequencyOf = (wavenumber: number): number =>
-    Math.sqrt(sea.gravity * wavenumber * Math.tanh(wavenumber * sea.depth))
-  const fade = (wavenumber: number): number =>
-    Math.min(2 * Math.PI * whitecaps.decayPeriods.value, frequencyOf(wavenumber) * whitecaps.decayLimit.value)
-  // A band's breakers make less foam the shorter its waves: none below shortestWave, a full whitecap's from fullWave,
-  // rising smoothly in ln of the wavelength between.
-  const aeration = (band: { variance: number; wavenumber: number }): number => {
-    if (!(band.variance > 0)) return 0
-    const length = (2 * Math.PI) / band.wavenumber
-    const u =
-      Math.log(length / whitecaps.shortestWave.value) /
-      Math.log(whitecaps.fullWave.value / whitecaps.shortestWave.value)
-    const clamped = Math.min(1, Math.max(0, u))
-    return clamped * clamped * (3 - 2 * clamped)
-  }
-  const { count, k, amplitude } = sea.components
-  let variance = 0
-  let weighted = 0
-  for (let i = 0; i < count; i += 1) {
-    const steepness = 0.5 * ((k[i] ?? 0) * (amplitude[i] ?? 0)) ** 2
-    variance += steepness
-    weighted += steepness * (k[i] ?? 0)
-  }
-  const all = [{ variance, wavenumber: variance > 0 ? weighted / variance : sea.peakWavenumber }, ...tail.crestBands]
-  all.forEach((band, slot) => {
-    bands.splice(4 * slot, 4, band.variance, band.wavenumber, fade(band.wavenumber), aeration(band))
-    // 1/s: the fade's phase is the wave's frequency times the time the foam takes to fade by e.
-    fadeRates[slot] = frequencyOf(band.wavenumber) / fade(band.wavenumber)
-  })
-  return { values: [...head, ...bands], fadeRates }
-}
 
 /** `optics` holds every optical constant the shading reads; the tool passes `data`'s tables. */
 export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): OceanSurface => {
@@ -819,9 +716,8 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
       { binding: 6, visibility: both, texture: fieldTexture },
       { binding: 7, visibility: both, sampler: { type: 'filtering' } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: fieldTexture },
-      { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-      { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: fieldTexture },
-      { binding: 11, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 9, visibility: both, texture: fieldTexture },
+      { binding: 10, visibility: both, texture: fieldTexture },
     ],
   })
   const tail = createOceanTail(device, optics.surfaceTension.value / optics.waterDensity.value)
@@ -836,15 +732,6 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
     minFilter: 'linear',
     mipmapFilter: 'linear',
     maxAnisotropy: 4,
-  })
-  const crestSampler = device.createSampler({
-    label: `${label} crests`,
-    addressModeU: 'repeat',
-    addressModeV: 'repeat',
-    magFilter: 'linear',
-    minFilter: 'linear',
-    mipmapFilter: 'linear',
-    maxAnisotropy: CREST_ANISOTROPY,
   })
   const foam = createOceanFoam(device, optics.foamDecayTime.value, optics.whitecaps, tailSampler)
   const module = device.createShaderModule({ label, code: surfaceWgsl(target.sceneWgsl, optics.whitecaps) })
@@ -878,7 +765,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
     readonly weights: GPUBuffer
     readonly rings: GPUBuffer
     readonly tail: TailFields
-    /** groups[i] samples foam buffer i. */
+    /** groups[i] samples the breaker field's buffers i. */
     readonly groups: readonly [GPUBindGroup, GPUBindGroup]
     readonly phaseScratch: Float64Array
     readonly phaseData: Float32Array<ArrayBuffer>
@@ -921,9 +808,29 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
     const weights = storage('weights', weightData.byteLength)
     const rings = storage('rings', ringData.byteLength)
     const fields = tail.setSea(sea, settings)
-    const breakers = whitecapUniform(sea, fields, optics.whitecaps)
-    foam.setSea(sea !== null, settings, { count, waves, phases }, fields, breakers.values, breakers.fadeRates)
-    uniformFloats.set(breakers.values, OCEAN_WORD.whitecap)
+    const scales =
+      sea === null
+        ? []
+        : breakerScales(sea, [bandStatistics(sea), ...fields.crestBands], optics.whitecaps, optics.salinity.value)
+    const direction = sea?.spectrum.meanDirection ?? 0
+    foam.setSea(sea !== null, settings, { count, waves, phases }, fields, scales, direction)
+    uniformFloats.fill(0, OCEAN_WORD.scales, OCEAN_WORD.end)
+    scales.forEach((scale, slot) => {
+      uniformFloats.set([scale.variance, scale.wavenumber, scale.aeration], OCEAN_WORD.scales + 4 * slot)
+    })
+    uniformFloats.set(
+      [
+        optics.whitecaps.onsetSteepness.value,
+        optics.whitecaps.meanWidth.value,
+        Math.cos(direction),
+        Math.sin(direction),
+      ],
+      OCEAN_WORD.whitecap,
+    )
+    uniformFloats.set(
+      [optics.whitecaps.laceCell.value, optics.whitecaps.plumeBackscattering.value],
+      OCEAN_WORD.lace + 2,
+    )
     const absorption = waterAbsorption(optics)
     uniformFloats.set(
       [
@@ -941,15 +848,10 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
     )
     const { foamReflectance } = optics
     uniformFloats.set(
-      [
-        sea?.breakingThreshold ?? 0,
-        foamReflectance.lifetime.value,
-        foamReflectance.fresh.value,
-        foamReflectance.thin.value,
-      ],
-      OCEAN_WORD.foamThreshold,
+      [foamReflectance.lifetime.value, foamReflectance.fresh.value, foamReflectance.thin.value],
+      OCEAN_WORD.foamShade + 1,
     )
-    const group = (foamView: GPUTextureView): GPUBindGroup =>
+    const group = (carriers: GPUTextureView, waters: GPUTextureView): GPUBindGroup =>
       device.createBindGroup({
         label,
         layout,
@@ -962,9 +864,8 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
           { binding: 6, resource: fields.derivatives },
           { binding: 7, resource: tailSampler },
           { binding: 8, resource: fields.moments },
-          { binding: 9, resource: foamView },
-          { binding: 10, resource: fields.crests },
-          { binding: 11, resource: crestSampler },
+          { binding: 9, resource: carriers },
+          { binding: 10, resource: waters },
         ],
       })
     return {
@@ -978,7 +879,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
       weights,
       rings,
       tail: fields,
-      groups: [group(foam.views[0]), group(foam.views[1])],
+      groups: [group(foam.carriers[0], foam.waters[0]), group(foam.carriers[1], foam.waters[1])],
       phaseScratch: new Float64Array(count),
       phaseData,
       weightData,
@@ -1052,24 +953,25 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
           OCEAN_WORD.cascades + 4 * c,
         )
       })
-      const window = foam.prepare({
+      const windows = foam.prepare({
         tick: frame.tick,
         eye: frame.eye,
         origin: clipmap.origin,
         enabled: frame.debug.foam,
         stamps: frame.foamStamps,
       })
-      uniformFloats.set(
-        [...window.corner, window.extent, frame.debug.foam && sea !== null ? 1 : 0, ...window.offset],
-        OCEAN_WORD.foamWindow,
-      )
+      windows.forEach((window, level) => {
+        uniformFloats.set([...window.corner, window.extent, window.spacing], OCEAN_WORD.foamWindows + 4 * level)
+        uniformFloats.set(window.offset, OCEAN_WORD.foamOffsets + 4 * level)
+      })
+      uniformFloats[OCEAN_WORD.foamShade] = frame.debug.foam && sea !== null ? 1 : 0
       // The lace's grid origin in its own frame, along the waves' travel and across it, wrapped in f64.
       const lacePeriod = LACE_PERIOD * optics.whitecaps.laceCell.value
       const direction = sea?.spectrum.meanDirection ?? 0
       const [cos, sin] = [Math.cos(direction), Math.sin(direction)]
       uniformFloats.set(
         [wrap(cos * x0 + sin * y0, LACE_STRETCH * lacePeriod), wrap(-sin * x0 + cos * y0, lacePeriod)],
-        OCEAN_WORD.whitecap + 6,
+        OCEAN_WORD.lace,
       )
       device.queue.writeBuffer(uniform, 0, uniformData)
       tail.prepare(frame.tick)

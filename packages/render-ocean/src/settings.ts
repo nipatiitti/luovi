@@ -15,10 +15,12 @@ export interface RenderOceanSettings {
   readonly ringCells: number
   /** m, the cell size of ring 0; ring r has innerSpacing 2^r. */
   readonly innerSpacing: number
-  /** Texels along the side of the near-field foam buffer. */
+  /** Texels along the side of each level of the breaker field. */
   readonly foamBufferSize: number
-  /** m per foam buffer texel. */
+  /** m per texel of the breaker field's finest level, near the camera. */
   readonly foamSpacing: number
+  /** How many times coarser each further level's texel is than the one before it. */
+  readonly foamLevelRatio: number
 }
 
 /** What the debug panel can switch off or overlay; not render settings, since they show the machinery, not the sea. */
@@ -30,8 +32,8 @@ export interface OceanDebug {
   /** Overlay every ring's cells, tinted by ring, so the snapping and the morph can be watched. */
   readonly wireframe: boolean
   /**
-   * Draw foam, near buffer and far coverage both. Foam always reads the band and every cascade whatever the toggles
-   * above draw, since its threshold was solved for the whole sea.
+   * Draw foam, the breaker field and the far coverage both. Foam always reads the band and every cascade whatever the
+   * toggles above draw, since a crest's steepness is the whole sea's.
    */
   readonly foam: boolean
 }
@@ -39,8 +41,8 @@ export interface OceanDebug {
 export const NO_DEBUG: OceanDebug = { band: true, cascades: [], wireframe: false, foam: true }
 
 /**
- * The spec's defaults (#26 "render-ocean", decided by #23): eight rings of 128 cells from 0.25 m, a 1024^2 foam buffer
- * at 0.25 m (0.5 m in the spec, halved so a whitecap's trail keeps its shape), and the cascades the default rule derives from the sea's cut wavenumber. Flat water, and a sea whose cut
+ * The spec's defaults (#26 "render-ocean", decided by #23): eight rings of 128 cells from 0.25 m, a breaker field of
+ * 1024^2 texels at 0.25 m near the camera, each further level four times coarser, and the cascades the default rule derives from the sea's cut wavenumber. Flat water, and a sea whose cut
  * tile the rule cannot lay out, keep the rule's minimum count at zero choppiness.
  */
 export const defaultRenderOceanSettings = (sea: SeaDescription | null): RenderOceanSettings => ({
@@ -53,4 +55,5 @@ export const defaultRenderOceanSettings = (sea: SeaDescription | null): RenderOc
   innerSpacing: 0.25,
   foamBufferSize: 1024,
   foamSpacing: 0.25,
+  foamLevelRatio: 4,
 })
