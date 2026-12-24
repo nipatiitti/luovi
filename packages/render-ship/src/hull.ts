@@ -116,7 +116,15 @@ const addBlade = (builder: MeshBuilder, blade: Blade, stations: readonly HullSta
   )
 }
 
-export const hullMeshes = (hull: HullBlock, settings: RenderShipSettings): HullMeshes => {
+/**
+ * What closes the hull across the top of the side. `flat`: a deck from sheer to sheer, a ship with no dressing. A
+ * dressed ship brings her own deck, and of the flat one keeps the part abaft `abaft` (body x, m), which is her
+ * transom's face; its forward edge is `edge`, her deck's after edge from the port sheer across to the starboard one,
+ * so the two meet under the deck's camber. `none`: nothing, where her dressing closes it all.
+ */
+export type DeckCap = 'flat' | 'none' | { readonly abaft: number; readonly edge: readonly Vec3[] }
+
+export const hullMeshes = (hull: HullBlock, settings: RenderShipSettings, cap: DeckCap = 'flat'): HullMeshes => {
   const { stations } = hull
   const count = Math.max(...stations.map((station) => station.outline.length))
   const outlines = stations.map((station) => resampled(station, count))
@@ -126,19 +134,27 @@ export const hullMeshes = (hull: HullBlock, settings: RenderShipSettings): HullM
   const fixed = meshBuilder()
   addGrid(fixed, side(1), MATERIAL.hull, [0, 1, 0])
   addGrid(fixed, side(-1), MATERIAL.hull, [0, -1, 0])
-  // Closed across the top of the side: a flat deck from sheer to sheer.
-  addGrid(
-    fixed,
-    stations.map((station, i) => {
-      const [y, z] = outlines[i]?.[count - 1] ?? [0, 0]
-      return [
-        [station.x, y, z],
-        [station.x, -y, z],
-      ]
-    }),
-    MATERIAL.deck,
-    [0, 0, 1],
-  )
+  // A station's row across the top of the side, port to starboard, in `points` points.
+  const across = (i: number, points: number): Vec3[] => {
+    const [y, z] = outlines[i]?.[count - 1] ?? [0, 0]
+    const x = stations[i]?.x ?? 0
+    return Array.from({ length: points }, (_, k): Vec3 => [x, y * (1 - (2 * k) / (points - 1)), z])
+  }
+  if (cap === 'flat') {
+    addGrid(
+      fixed,
+      stations.map((_, i) => across(i, 2)),
+      MATERIAL.deck,
+      [0, 0, 1],
+    )
+  } else if (cap !== 'none') {
+    // The transom's face, in the hull's colour: from the deck's after edge aft over the stations the transom cuts.
+    const abaft = stations
+      .map((station, i) => ({ x: station.x, i }))
+      .filter(({ x }) => x < cap.abaft)
+      .sort((a, b) => b.x - a.x)
+    addGrid(fixed, [[...cap.edge], ...abaft.map(({ i }) => across(i, cap.edge.length))], MATERIAL.hull, [0, 0, 1])
+  }
   // The stem and transom ends: each end station's whole section, port up and starboard back down.
   const end = (index: number, normal: Vec3): void => {
     const station = stations[index]

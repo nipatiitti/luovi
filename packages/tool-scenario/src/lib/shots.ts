@@ -21,7 +21,7 @@ export interface ShotView {
   readonly sunElevation: number
   /** Compass degrees the Sun stands in. */
   readonly sunBearing: number
-  readonly exposureValue: number
+  readonly exposureCompensation: number
   readonly foam: boolean
   /** Pause the simulation once the sea has run, then draw the frozen state. */
   readonly paused: boolean
@@ -30,7 +30,7 @@ export interface ShotView {
 const daylight = {
   sunElevation: Math.round(toDegrees(initialSettings.sunElevation)),
   sunBearing: Math.round(bearingOf(initialSettings.sunAzimuth)),
-  exposureValue: initialSettings.exposureValue,
+  exposureCompensation: initialSettings.exposureCompensation,
   foam: true,
   paused: false,
 }
@@ -99,6 +99,72 @@ const SHOT_VIEWS: readonly ShotView[] = [
     view: 'follow',
     ...morning,
   },
+  // Her dressing close to: the cockpit from over the stern, the cabin and foredeck from over the bow, and the whole
+  // deck from above her windward side.
+  {
+    name: 'hboat-deck-astern',
+    label: 'H-boat close-hauled, her cockpit and cabin from over the stern',
+    scenario: BEAT.name,
+    camera: aboard(6, HEADING, -28, 1.2),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-deck-bow',
+    label: 'H-boat close-hauled, her foredeck and cabin from over the bow',
+    scenario: BEAT.name,
+    camera: aboard(7, HEADING + 180, -24, 1.2),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-deck-windward',
+    label: 'H-boat close-hauled, her deck from above her windward side',
+    scenario: BEAT.name,
+    camera: aboard(7, HEADING - 90, -38, 1),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-mainsheet',
+    label: 'H-boat close-hauled, her mainsheet and traveller from forward of the cockpit to windward',
+    scenario: BEAT.name,
+    // The following orbit turns about her centre of gravity, so the eye stands forward of it on her windward side
+    // and looks aft and down through it: the traveller and the tackle lie 2 m beyond, in the middle of the frame.
+    camera: aboard(0.4, HEADING + 180 - 10, -30, 1.9),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-deck-close',
+    label: 'H-boat close-hauled, her cabin side and windward side deck from her rail: window, handrails, non-skid',
+    scenario: BEAT.name,
+    // The eye stands just outboard of her windward rail and looks across her and down, so the side deck lies under
+    // it at about a metre: near enough for a finish's pattern and a plank's seam to show.
+    camera: aboard(1.5, HEADING - 90, -40, 0.9),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-aft-close',
+    label: 'H-boat close-hauled, her aft deck, tiller and cockpit from over her stern: shadow edges on the non-skid',
+    scenario: BEAT.name,
+    // The orbit turns about a point under her centre of gravity, so the middle of the frame meets her deck 2 m aft
+    // of it, at the tiller, with the eye 2 m off: near enough for a thin shadow's edge to show its width.
+    camera: aboard(4.9, HEADING, -40, -1.25),
+    view: 'follow',
+    ...daylight,
+  },
+  {
+    name: 'hboat-shroud-close',
+    label: 'H-boat close-hauled, her windward shrouds and their turnbuckles from just outboard of her rail',
+    scenario: BEAT.name,
+    // The eye stands a hand outboard of her windward rail abreast of the chainplates and looks in across her, so the
+    // wires and the turnbuckles they end in stand a forearm away, side by side: near enough to tell steel from rope.
+    camera: aboard(1.54, HEADING - 132, -13, 0.7),
+    view: 'follow',
+    ...daylight,
+  },
   {
     name: 'hboat-backstay',
     label: 'H-boat close-hauled with the backstay hard on, abeam to windward, close on the upper mast',
@@ -107,6 +173,30 @@ const SHOT_VIEWS: readonly ShotView[] = [
     camera: aboard(14, HEADING - 90, 0, 6.5),
     view: 'follow',
     ...daylight,
+  },
+  {
+    name: 'hboat-rope-close',
+    label: 'H-boat close-hauled, the backstay a hand from the eye and running up to the masthead, from astern',
+    scenario: BEAT.name,
+    // The eye stands 0.8 m forward of the transom and 1.2 m over the water, a little to starboard of her centreline,
+    // looking forward and 12 degrees up: the backstay crosses 0.3 m ahead of it and runs away up the frame, so one
+    // picture holds the braid close up and its fading with distance.
+    camera: aboard(3.77, HEADING + 3.4, 12, 1.98),
+    view: 'follow',
+    ...daylight,
+    // Over her port quarter and well round from the eye, so the light rakes across the rope and one picture shows
+    // its lit side, the line where the light leaves its round, and its side in the sky's light alone.
+    sunBearing: 212,
+  },
+  {
+    name: 'hboat-rope-shade',
+    label: 'H-boat close-hauled, the windward jib sheet in the mainsail shadow, from her port quarter',
+    scenario: BEAT.name,
+    // The morning Sun over her starboard quarter throws the mainsail's shadow across her port side, where the lazy
+    // sheet leaves its car: a rope that reads her shadow map goes dark there with the deck under it.
+    camera: aboard(4, HEADING - 45, -12, 1.6),
+    view: 'follow',
+    ...morning,
   },
   {
     name: 'hboat-run',

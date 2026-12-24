@@ -27,7 +27,7 @@
   // The panel works in degrees and compass bearings; the render settings it builds are radians.
   let sunElevation = $state(Math.round(toDegrees(initialSettings.sunElevation)))
   let sunBearing = $state(Math.round(bearingOf(initialSettings.sunAzimuth)))
-  let exposureValue = $state(initialSettings.exposureValue)
+  let exposureCompensation = $state(initialSettings.exposureCompensation)
   // Following is the default whenever a load brings a ship; until one has, the camera orbits a fixed point.
   let cameraView = $state<CameraView>('orbit')
   let band = $state(true)
@@ -198,7 +198,7 @@
             cameraView = view.view
             sunElevation = view.sunElevation
             sunBearing = view.sunBearing
-            exposureValue = view.exposureValue
+            exposureCompensation = view.exposureCompensation
             foam = view.foam
           },
           pause: () => host?.pause(),
@@ -238,7 +238,7 @@
             settings: {
               sunElevation: toRadians(sunElevation),
               sunAzimuth: azimuthOf(sunBearing),
-              exposureValue,
+              exposureCompensation,
               camera: controls.camera,
             },
             sea,
@@ -347,8 +347,8 @@
       <input type="range" min="0" max="359" step="1" bind:value={sunBearing} />
     </label>
     <label>
-      <span>Exposure value <output>{exposureValue.toFixed(1)} EV</output></span>
-      <input type="range" min="-8" max="2" step="0.1" bind:value={exposureValue} />
+      <span>Exposure compensation <output>{exposureCompensation.toFixed(1)} stops</output></span>
+      <input type="range" min="-3" max="5" step="0.1" bind:value={exposureCompensation} />
     </label>
     <label>
       <span>Camera</span>

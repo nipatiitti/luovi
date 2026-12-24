@@ -12,11 +12,12 @@ const initialCamera: Camera = {
 
 /**
  * The render settings the tool opens with. The Sun stands as on a Baltic summer afternoon, 35 degrees up in the
- * south-west (spec #26, ADR 0012); the exposure suits that daylight sky.
+ * south-west (spec #26, ADR 0012); the exposure is one stop over the meter, which leaves a sunlit white deck its
+ * shading and its non-skid, now that her shade is lit by her own surfaces and sails and no longer wants lifting.
  */
 export const initialSettings: RenderSettings = {
   sunElevation: toRadians(35),
   sunAzimuth: azimuthOf(225),
-  exposureValue: -3.5,
+  exposureCompensation: 1,
   camera: initialCamera,
 }

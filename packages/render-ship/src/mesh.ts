@@ -6,7 +6,7 @@
 export type Vec3 = readonly [number, number, number]
 
 /** What a vertex is painted with; the shader turns each into an albedo from the render settings. */
-export const MATERIAL = { hull: 0, deck: 1, blade: 2, spar: 3, line: 4, sail: 5 } as const
+export const MATERIAL = { hull: 0, deck: 1, blade: 2, spar: 3, sail: 4 } as const
 export type Material = (typeof MATERIAL)[keyof typeof MATERIAL]
 
 /** Floats per vertex: position and material, then normal and one unused float, as the WGSL `Vertex` lays them out. */
@@ -116,4 +116,58 @@ export const addFan = (
   ring.forEach((_, k) => {
     builder.indices.push(middle, first + k, first + ((k + 1) % ring.length))
   })
+}
+
+/**
+ * `mesh` with no triangle's edge longer than `longest`, m: every triangle that has a longer one is cut in two through
+ * the middle of its longest edge, and so on. What is found at the corners of a mesh and drawn evenly between them,
+ * such as the sky each corner sees, then follows the surface as closely as that length. A new corner takes its place
+ * and its normal half way between the edge's two and the rest from the first of them; two triangles that share an
+ * edge both cut it at its middle, so no gap opens between them.
+ */
+export const refined = (mesh: Mesh, longest: number): Mesh => {
+  const vertices = [...mesh.vertices]
+  const indices: number[] = []
+  const middles = new Map<string, number>()
+  const at = (index: number, k: number): number => vertices[index * VERTEX_FLOATS + k] ?? 0
+  const lengthOf = (a: number, b: number): number =>
+    Math.hypot(at(b, 0) - at(a, 0), at(b, 1) - at(a, 1), at(b, 2) - at(a, 2))
+  const middleOf = (a: number, b: number): number => {
+    const key = a < b ? `${String(a)} ${String(b)}` : `${String(b)} ${String(a)}`
+    const known = middles.get(key)
+    if (known !== undefined) return known
+    const normal = normalize(
+      [at(a, 4) + at(b, 4), at(a, 5) + at(b, 5), at(a, 6) + at(b, 6)],
+      [at(a, 4), at(a, 5), at(a, 6)],
+    )
+    const index = vertices.length / VERTEX_FLOATS
+    vertices.push(
+      (at(a, 0) + at(b, 0)) / 2,
+      (at(a, 1) + at(b, 1)) / 2,
+      (at(a, 2) + at(b, 2)) / 2,
+      at(a, 3),
+      ...normal,
+      at(a, 7),
+    )
+    middles.set(key, index)
+    return index
+  }
+  const waiting: [number, number, number][] = []
+  for (let i = 0; i + 2 < mesh.indices.length; i += 3) {
+    waiting.push([mesh.indices[i] ?? 0, mesh.indices[i + 1] ?? 0, mesh.indices[i + 2] ?? 0])
+  }
+  for (let triangle = waiting.pop(); triangle !== undefined; triangle = waiting.pop()) {
+    const [a, b, c] = triangle
+    const lengths = [lengthOf(a, b), lengthOf(b, c), lengthOf(c, a)]
+    const most = Math.max(...lengths)
+    if (most <= longest) {
+      indices.push(a, b, c)
+      continue
+    }
+    // Turned so that its longest edge runs from `from` to `to`, the way round kept.
+    const [from, to, apex] = most === lengths[0] ? [a, b, c] : most === lengths[1] ? [b, c, a] : [c, a, b]
+    const middle = middleOf(from, to)
+    waiting.push([from, middle, apex], [middle, to, apex])
+  }
+  return { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) }
 }

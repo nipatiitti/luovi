@@ -1,5 +1,12 @@
-import { type EffectiveScenario, type ShipControl, type ShipDefinition, type StateLayout } from '@luovi/core'
+import {
+  type DressingInput,
+  type EffectiveScenario,
+  type ShipControl,
+  type ShipDefinition,
+  type StateLayout,
+} from '@luovi/core'
 import { ships } from '@luovi/data'
+import { dressings } from '@luovi/data/dressing'
 import type { DrawnShip } from '@luovi/render-ship'
 import { readControl, readShipBody } from '@luovi/sim-world'
 import { bearingOf, toDegrees } from './angles.ts'
@@ -13,6 +20,8 @@ import type { LoadedShip } from './host/protocol.ts'
 const KNOT = 1852 / 3600
 
 const definitions: Readonly<Record<string, ShipDefinition>> = ships
+/** The looks of the ships that have one, by the same id. */
+const dressed: Readonly<Record<string, DressingInput>> = dressings
 
 /** A ship the page draws and reads: what render-ship draws, with every control she has in her state's order. */
 export interface PageShip extends DrawnShip {
@@ -46,7 +55,8 @@ export const shipsOf = (
       if (control === undefined) throw new Error(`The page cannot find the control ${id} of ${ship.definitionId}`)
       return control
     })
-    return { definition, sailSets, regions, report: ship.report, controls }
+    const dressing = Object.hasOwn(dressed, ship.definitionId) ? dressed[ship.definitionId] : undefined
+    return { definition, dressing, sailSets, regions, report: ship.report, controls }
   })
 
 /** A control's name as the panel prints it: its dotted or camel-cased id in words. */

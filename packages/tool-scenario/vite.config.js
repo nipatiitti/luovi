@@ -35,6 +35,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@luovi\/core\/math$/, replacement: `${packages}core/src/math/index.ts` },
+      { find: /^@luovi\/data\/dressing$/, replacement: `${packages}data/src/dressing.ts` },
       { find: /^@luovi\/([^/]+)$/, replacement: `${packages}$1/src/index.ts` },
     ],
   },

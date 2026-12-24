@@ -9,18 +9,24 @@ import { createSkyPass } from './sky.ts'
 import { createPassTimestamps, type PassTimestamps } from './timestamps.ts'
 import { createHdrTarget, DEPTH_FORMAT, HDR_FORMAT, type HdrTarget, hdrPassDescriptor, MSAA_SAMPLES } from './target.ts'
 import { createTonemapPass } from './tonemap.ts'
+import { createExposureMeter } from './exposure.ts'
 
 /**
  * Timed passes, in frame order. The sea's compute work and its surface each have a pass of their own so the ocean's
- * costs (FFT with post and mips, foam, surface draw) read one by one, and the opaque layers on the sea have theirs.
+ * costs (FFT with post and mips, foam, surface draw) read one by one, the layers' shadow maps have theirs, and the
+ * opaque layers on the sea have theirs.
  */
-const PASSES = ['ocean FFT', 'ocean foam', 'ocean surface', 'layers', 'scene', 'tonemap'] as const
+const PASSES = ['ocean FFT', 'ocean foam', 'shadows', 'ocean surface', 'layers', 'scene', 'tonemap'] as const
 type PassName = (typeof PASSES)[number]
 
 /** The camera as a layer sees it for one frame. */
 export interface LayerView {
   /** World eye position, m. */
   readonly eye: Vec3
+  /** Unit vector toward the Sun, world axes, the one the atmosphere is lit from this frame. */
+  readonly sunDirection: Vec3
+  /** The picture's height in pixels, which with the camera sets how wide a pixel is at a given distance. */
+  readonly viewportHeight: number
   /** The frame's view-projection for positions measured from `origin`, so a layer can keep its coordinates small. */
   viewProjectionFrom(origin: Vec3): Float32Array<ArrayBuffer>
 }
@@ -42,8 +48,20 @@ export interface SceneLayer {
      */
     readonly foam: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined) => void
   }
+  /**
+   * The layer's own shadow maps, rendered from the Sun into the layer's own targets before anything is drawn. The layer
+   * opens the passes itself, at least one, and carries `timestampWrites` across them: the start on its first pass, the
+   * end on its last. A layer with nothing to shade leaves the hook out. A layer keeps its maps to itself: renderers
+   * cannot share a bind group they do not both declare.
+   */
+  readonly shadows?: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined) => void
   /** Draws into an open scene pass; `sceneGroups` are the bind groups of `LayerTarget.sceneLayouts`. */
   draw(pass: GPURenderPassEncoder, sceneGroups: readonly GPUBindGroup[]): void
+  /**
+   * Draws what the layer blends over the finished picture, once the sky stands behind it: a part thinner than a pixel
+   * covers only a share of one, and that share must be taken of what is truly behind it.
+   */
+  drawOver?(pass: GPURenderPassEncoder, sceneGroups: readonly GPUBindGroup[]): void
 }
 
 /** What a layer builds its pipelines against. */
@@ -107,7 +125,8 @@ export const createSceneRenderer = async (
   const cameraGroup = createBindGroup(device, 'camera', cameraLayout, [camera.buffer])
   const sky = createSkyPass(device, cameraLayout, atmosphere)
   const markers = createMarkerPass(device, cameraLayout, atmosphere)
-  const tonemap = createTonemapPass(device, gpu.canvasFormat)
+  const meter = createExposureMeter(device, cameraLayout, atmosphere)
+  const tonemap = createTonemapPass(device, gpu.canvasFormat, meter.view)
   const timestamps: PassTimestamps<PassName> | undefined = createPassTimestamps(device, gpu.timestampQuery, PASSES)
 
   // White balance on the Sun: dividing by its spectrum normalised to a mean of one makes direct sunlight neutral.
@@ -145,8 +164,11 @@ export const createSceneRenderer = async (
       const pose = cameraPose(settings.camera, content.crest)
       const aspect = width / height
       camera.write(cameraUniform(pose, aspect))
+      const sun = sunDirection(settings.sunElevation, settings.sunAzimuth)
       const view: LayerView = {
         eye: pose.eye,
+        sunDirection: sun,
+        viewportHeight: height,
         viewProjectionFrom: (origin) =>
           viewProjection(
             { ...pose, eye: [pose.eye[0] - origin[0], pose.eye[1] - origin[1], pose.eye[2] - origin[2]] },
@@ -155,9 +177,8 @@ export const createSceneRenderer = async (
       }
       content.sea?.prepare(view)
       for (const layer of content.layers) layer.prepare(view)
-      atmosphere.setSunDirection(sunDirection(settings.sunElevation, settings.sunAzimuth))
-      const exposure = 2 ** -settings.exposureValue
-      tonemap.setScale([exposure / whitePoint[0], exposure / whitePoint[1], exposure / whitePoint[2]])
+      atmosphere.setSunDirection(sun)
+      tonemap.setExposure(whitePoint, settings.exposureCompensation)
       markers.setPositions(content.markers)
 
       const encoder = device.createCommandEncoder({ label: 'frame' })
@@ -172,6 +193,25 @@ export const createSceneRenderer = async (
       const foam = content.sea?.compute?.foam
       if (foam === undefined) emptyPass('ocean foam').end()
       else foam(encoder, timestamps?.writesFor('ocean foam'))
+      // The layers' shadow passes are timed as one: the first layer's first pass stamps the start and the last layer's
+      // last pass the end.
+      const casters = content.layers.flatMap((layer) => (layer.shadows === undefined ? [] : [layer.shadows]))
+      if (casters.length === 0) emptyPass('shadows').end()
+      const shadowWrites = timestamps?.writesFor('shadows')
+      casters.forEach((encode, i) => {
+        const first = i === 0
+        const last = i === casters.length - 1
+        encode(
+          encoder,
+          shadowWrites === undefined || !(first || last)
+            ? undefined
+            : {
+                querySet: shadowWrites.querySet,
+                ...(first && { beginningOfPassWriteIndex: shadowWrites.beginningOfPassWriteIndex }),
+                ...(last && { endOfPassWriteIndex: shadowWrites.endOfPassWriteIndex }),
+              },
+        )
+      })
       // The sea clears the target and draws first, alone, so its timestamp is the surface draw and nothing else. The
       // layers then depth-test against it, the sky fills only what is still at the far plane, and the markers
       // depth-test against everything drawn.
@@ -189,8 +229,10 @@ export const createSceneRenderer = async (
         hdrPassDescriptor(hdr, 'scene', { first: false, last: true }, timestamps?.writesFor('scene')),
       )
       sky.draw(scenePass, cameraGroup)
+      for (const layer of content.layers) layer.drawOver?.(scenePass, sceneGroups)
       markers.draw(scenePass, cameraGroup)
       scenePass.end()
+      meter.encode(encoder, cameraGroup)
       const toneWrites = timestamps?.writesFor('tonemap')
       const tonePass = encoder.beginRenderPass({
         label: 'tonemap',

@@ -1,7 +1,8 @@
 // pnpm shots [--views <name,...>] [--out <dir>] [--browser chrome|chromium] [--list]
 // Starts the scenario tool's dev server on a free port, drives headless Chromium with WebGPU through the page's named
-// views (src/lib/shots.ts), and writes one labelled contact sheet, sheet.png, and the GPU pass timings of every view,
-// timings.json, to the output directory. The server and browser are stopped on every exit, a failure or Ctrl-C included.
+// views (src/lib/shots.ts), and writes one labelled contact sheet, sheet.png, each view at its full size beside it,
+// <name>.png, for what the sheet's half size cannot show, and the GPU pass timings of every view, timings.json, to the
+// output directory. The server and browser are stopped on every exit, a failure or Ctrl-C included.
 // Exits 0 on a sheet, 1 when a view or the browser failed, 2 on a usage error.
 
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -243,6 +244,9 @@ const run = async (options: Options, started: { server?: ViteDevServer; browser?
   const sheetPath = resolve(options.out, 'sheet.png')
   const timingsPath = resolve(options.out, 'timings.json')
   await sheet.screenshot({ path: sheetPath, fullPage: true, type: 'png' })
+  for (const shot of shots) {
+    if (shot.png !== null) await writeFile(resolve(options.out, `${shot.name}.png`), shot.png)
+  }
   const report = {
     browser: options.browser,
     viewport: VIEWPORT,
