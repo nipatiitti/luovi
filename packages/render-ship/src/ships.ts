@@ -292,10 +292,15 @@ fn shade_light(world: vec3f, relative: vec3f, normal: vec3f) -> vec4f {
   let found = outlook_at(body);
   let square_on = sun_and_sky_irradiance(world, sun_direction()).sun;
   let level = sun_and_sky_irradiance(world, vec3f(0.0, 0.0, 1.0)).sky;
-  let cloth = sails_light(body, normal * ship.rotation, sun_direction() * ship.rotation, square_on, level);
+  let to_sun = sun_direction() * ship.rotation;
+  let facing = normal * ship.rotation;
+  let cloth = sails_light(body, facing, to_sun, square_on, level);
   // Her fixed surfaces round the point, lit as her own vertices take theirs to be.
+  let middle = body + found.toward;
+  let off = length(found.toward);
+  let blockers = sails_light(middle, select(facing, -found.toward / off, off > 0.0), to_sun, square_on, level);
   let own = ship.own_colour.rgb
-    * (0.25 * square_on * sunlit_at(ship.rotation * (body + found.toward)) + 0.5 * level * found.sky);
+    * (0.25 * square_on * sunlit_at(ship.rotation * middle) + blockers.light + 0.5 * level * found.sky);
   return vec4f(own * found.blocked + cloth.light * found.sky, found.sky * (1.0 - cloth.share));
 }
 `
@@ -435,8 +440,8 @@ struct Varying {
   @location(10) sky: vec3f,
   // The irradiance her sails give the point.
   @location(11) sail_light: vec3f,
-  // The radiosity the fixed surfaces that block the point have from the Sun, and from the sky where they see all of
-  // it.
+  // The radiosity the fixed surfaces that block the point have from the Sun and her sails, and from the sky where
+  // they see all of it.
   @location(12) own_sun: vec3f,
   @location(13) own_sky: vec3f,
 }
@@ -458,6 +463,10 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) insta
   // The frames are turns, so the Sun's direction in the body frame is the transpose's.
   let cloth = sails_light(body, body_normal, sun_direction() * ship.rotation, square_on, level);
   let found = outlook_of(seen[index]);
+  let middle = body + found.toward;
+  let off = length(found.toward);
+  let back = select(body_normal, -found.toward / off, off > 0.0);
+  let blockers = sails_light(middle, back, sun_direction() * ship.rotation, square_on, level);
   return Varying(
     ship.view_projection * vec4f(relative - drop, 1.0),
     from_eye,
@@ -475,8 +484,10 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) insta
     // A convex body's mean projected area is a quarter of its surface (Cauchy), so its faces are lit on the mean by
     // a quarter of the Sun's irradiance square on, and faces turned every way see on the mean half the sky. The
     // surfaces that block this point are taken to have the Sun where the middle of them has it: a shaded wall is lit
-    // by the sunlit seat it faces, and a well in a sail's shadow by nothing of the Sun's.
-    ship.own_colour.rgb * 0.25 * square_on * sunlit_at(ship.rotation * (body + found.toward)),
+    // by the sunlit seat it faces, and a well in a sail's shadow by nothing of the Sun's. Her sails light them as
+    // they light a face at that middle turned back toward the point, which is what a seat under the mainsail gives
+    // the wall beside it.
+    ship.own_colour.rgb * (0.25 * square_on * sunlit_at(ship.rotation * middle) + blockers.light),
     ship.own_colour.rgb * 0.5 * level,
   );
 }

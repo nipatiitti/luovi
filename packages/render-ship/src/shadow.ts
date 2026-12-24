@@ -135,8 +135,8 @@ export interface ShadowBindings {
  * the gap gives. The two are kept apart because one mean gap for a tiller and the sail above it would give the
  * tiller's shadow the sail's soft edge.
  *
- * What stands far off is looked for at the point's own place and on a ring at that widest edge's rim, and both the
- * ring and the places of the wide test are turned by a different angle at every pixel. A ring finds the edge of a
+ * What stands far off is looked for at the texels round the point and on a ring at that widest edge's rim, and both
+ * the ring and the places of the wide test are turned by a different angle at every pixel. A ring finds the edge of a
  * broad shadow, a sail's or the boom's, whichever way it is turned, since such an edge that reaches the point must
  * cross the rim between two of its places, so the point is never taken for wholly lit or wholly shaded by chance. A
  * wire's shadow, a texel wide, it finds at some pixels and misses at others, which draws that faint band as grain;
@@ -156,6 +156,13 @@ const SHADOW_FILTER_TAPS: i32 = ${String(lookup.filterTaps)};
 fn shadow_tap(i: i32, count: i32, turn: f32) -> vec2f {
   let angle = f32(i) * 2.39996323 + turn;
   return sqrt((f32(i) + 0.5) / f32(count)) * vec2f(cos(angle), sin(angle));
+}
+
+// Texels from a point to place \`i\` of the four its depth is tested at for what stands close. Each lookup there is
+// the mean of its four texels' tests, which reaches a texel to either side of it, so the four stand that much inside
+// the least half-width: further out they would leave the texel under the point itself untested.
+fn shadow_near(i: i32) -> vec2f {
+  return (SHADOW_LEAST_TEXELS - 1.0) * vec2f(f32(2 * (i & 1) - 1), f32((i & 2) - 1));
 }
 
 // An angle that differs from each pixel to the next and repeats nowhere near: the interleaved gradient noise of
@@ -199,26 +206,26 @@ fn sun_visibility(relative: vec3f, toward: vec3f, pixel: vec2f) -> f32 {
   let turn = shadow_turn(pixel);
   var blockers = 0.0;
   var blocker_depth = 0.0;
-  for (var i = 0; i < SHADOW_SEARCH_TAPS; i += 1) {
-    // The first place is the point's own, so that a point under a wire knows its gap whatever the ring finds; the
-    // rest stand evenly round the rim.
-    let angle = turn + 2.0 * PI * f32(i) / f32(SHADOW_SEARCH_TAPS - 1);
-    let off = select(vec2f(cos(angle), sin(angle)), vec2f(0.0), i == 0) * reach * texel_share;
+  // The four places round the point are those its depth is tested at below, so whatever of the far that test would
+  // meet is found here with its gap, and a wire's shadow is never drawn with the sharp edge of what stands close.
+  // The rest stand evenly round the rim.
+  for (var i = 0; i < 4 + SHADOW_SEARCH_TAPS; i += 1) {
+    let angle = turn + 2.0 * PI * f32(i - 4) / f32(SHADOW_SEARCH_TAPS);
+    let off = select(reach * vec2f(cos(angle), sin(angle)), shadow_near(i), i < 4) * texel_share;
     let depths = textureGather(shadow_map, shadow_depths, uv + off, layer);
     let nearer = vec4f(depths < vec4f(far));
     blockers += dot(nearer, vec4f(1.0));
     blocker_depth += dot(nearer, depths);
   }
   // Under what stands far off wherever it was looked for, the point is within its shadow and not on its edge.
-  if (blockers == 4.0 * f32(SHADOW_SEARCH_TAPS)) { return 0.0; }
+  if (blockers == 4.0 * f32(4 + SHADOW_SEARCH_TAPS)) { return 0.0; }
 
   // The test against all the map holds and against what stands far off alone, each over the texels round the
-  // point: four lookups, each the mean of its four texels' tests, set so that the edge they draw has the least
-  // half-width.
+  // point.
   var open = 0.0;
   var open_far = 0.0;
   for (var i = 0; i < 4; i += 1) {
-    let off = (SHADOW_LEAST_TEXELS - 0.5) * texel_share * vec2f(f32(2 * (i & 1) - 1), f32((i & 2) - 1));
+    let off = shadow_near(i) * texel_share;
     open += 0.25 * textureSampleCompareLevel(shadow_map, shadow_sampler, uv + off, layer, clip.z);
     if (blockers > 0.0) {
       open_far += 0.25 * textureSampleCompareLevel(shadow_map, shadow_sampler, uv + off, layer, far);

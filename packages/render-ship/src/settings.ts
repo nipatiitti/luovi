@@ -72,7 +72,8 @@ export interface RenderShipSettings {
    */
   readonly shadowOffsetTexels: number
   /**
-   * Places in the shadow map at which what stands between a point and the Sun is looked for, four texels at each,
+   * Places on a ring in the shadow map at which what stands far between a point and the Sun is looked for, four
+   * texels at each and besides the four places round the point itself,
    * and at which the point's depth is then tested over the width of the shadow's edge. More of the first finds a
    * wire's faint shadow at more pixels, more of the second makes a wide edge's grain finer, and the first are paid at
    * every pixel of her, the second only on such an edge.
