@@ -1,71 +1,100 @@
-// Where the sea breaks, shared by the surface, which draws the rollers, and the foam buffer, which
-// keeps the foam they leave.
+import type { WhitecapTable } from '@luovi/core'
+import type { SeaDescription } from '@luovi/sim-world'
+
+// A breaking wave as the sea draws it: an event with a life, run on the water by the breaker field (foam.ts).
 //
-// The tail's cascades are split into crest bands of under two octaves (tail.ts), and the CPU band counts as one more. A
-// crest band is an analytic signal: its steepness field s = sum a k cos(theta) and the slope g, s's Riesz transform, give
-// the wave's phase atan2(|g|, s), zero at the crest, and the mean of s^2 + |g|^2 over a wavelength is the square of the
-// wave group's steepness a k. A crest spills where its group is steeper than the onset, and the roller covers the phase
-// from just behind the crest to some way down the forward face. Longer waves steepen the short ones riding their crests
-// by (1 + their steepness)^2 (Longuet-Higgins and Stewart 1960), which gathers the whitecaps on the dominant crests.
+// The wave field is read at a handful of wave scales: the CPU band as one, and each tail cascade split into crest bands
+// of under two octaves (tail.ts). A scale is an analytic signal: its steepness field s = sum a k cos(theta) and the
+// slope g, s's Riesz transform, give the local wave's steepness a k = |(s, g)| and its phase atan2(|g|, s), zero at
+// the crest. Longer waves steepen the short ones riding their crests by (1 + their steepness)^2 (Longuet-Higgins and
+// Stewart 1960), so short waves break mostly on long crests.
 //
-// Only the roller is read off the wave field. The foam it leaves is written into the foam buffer at the water it was
-// left on and fades there (foam.ts): a wave group changes shape within a period, so foam read off the field of the
-// moment slides over the water and vanishes with the group.
+// A crest starts to break where its local steepness passes the onset. From there the breaker is state, not a reading of
+// the wave field: it rides its crest, spreads along it, and thickens through its active life of a fixed share of the
+// wave's period (Reul and Chapron 2003). Under its front the water takes on foam and a bubble plume, which stay on that
+// water and decay at a rate set by the size of the breaker (Callaghan et al. 2012), not by its period. Waves too slow
+// to entrain air leave nothing (Leckler et al. 2013).
 
 /** Crest bands per cascade, long band first (tail.ts). */
 export const CREST_BANDS = 2
 
-/**
- * The rollers of every crest band at a point. The including shader defines `crest_band(b)`, the band's (steepness
- * variance, mean wavenumber, fade phase, share of a full whitecap's foam its breakers make), `whitecap_steepness()`,
- * (onset, full, the unit vector of travel), and `whitecap_shape()`, whose xy are the roller's phase ahead of and behind
- * the crest.
- */
-export const whitecapWgsl = (slots: number): string => /* wgsl */ `
-// s and g are each band's steepness and slope here, group its group steepness, share how much of it the point resolves,
-// jag a number around 0.45 that rags the roller's ends and its leading edge, and footprint the point's width along the
-// direction of travel, m. Returns the roller's foam density, that foam's thickness, 1 for a long wave's roller, and the
-// third number of the band whose roller is thickest here, which the foam buffer reads as the rate its foam fades at.
-fn whitecap_rollers(
-  s: ptr<function, array<f32, ${String(slots)}>>,
-  g: ptr<function, array<vec2f, ${String(slots)}>>,
-  group: ptr<function, array<f32, ${String(slots)}>>,
-  share: ptr<function, array<f32, ${String(slots)}>>,
-  count: u32,
-  jag: f32,
-  footprint: f32,
-) -> vec3f {
-  let steepness = whitecap_steepness();
-  let shape = whitecap_shape();
-  var longer = 0.0;
-  var rollers = vec3f(0.0);
-  for (var b = 0u; b < count; b++) {
-    let info = crest_band(b);
-    let lift = clamp(1.0 + longer, 0.6, 1.5);
-    longer += (*s)[b];
-    let here = smoothstep(steepness.x, steepness.y, lift * lift * (*group)[b]) * (*share)[b];
-    if (info.w <= 0.0 || here <= 0.0) {
-      continue;
-    }
-    let slope = (*g)[b];
-    // Down the forward face the surface falls along the direction of travel.
-    let forward = select(-1.0, 1.0, dot(slope, steepness.zw) < 0.0);
-    let phase = atan2(forward * length(slope), (*s)[b]);
-    // Along a breaking group's crest line the roller runs where the crest itself stands high, so a long crest breaks
-    // in dashes.
-    let crest = smoothstep(0.35, 0.7, lift * lift * (*s)[b] / steepness.x + 0.3 * (jag - 0.45));
-    // The roller reaches further down the face the harder the crest breaks and the more air its wave entrains: a wave
-    // barely long enough to whitecap carries a sliver of foam on its crest.
-    let front = shape.x * here * info.w * (0.5 + jag);
-    let back = shape.y * info.w;
-    let pixel = clamp(info.y * footprint, 0.02, 1.5);
-    let roller = here * crest * smoothstep(-back - pixel, -back, phase) * (1.0 - smoothstep(front, front + pixel, phase));
-    rollers.x = max(rollers.x, roller);
-    if (roller * info.w > rollers.y) {
-      rollers.y = roller * info.w;
-      rollers.z = info.z;
-    }
-  }
-  return rollers;
+/** One wave scale as the breaker field reads it. */
+export interface BreakerScale {
+  /** The variance of the scale's steepness field, half the mean square of the local steepness a k. */
+  readonly variance: number
+  /** rad/m, the scale's steepness-weighted mean wavenumber. */
+  readonly wavenumber: number
+  /** rad/s, the frequency of that wave. */
+  readonly frequency: number
+  /** The share of a full whitecap's foam the scale's breakers make: 0 for waves too slow to entrain air. */
+  readonly aeration: number
+  /** 1/s, the rate the foam of the scale's breakers decays at. */
+  readonly decayRate: number
+  /** m, how far a fully grown front of the scale stands above the unbroken surface. */
+  readonly relief: number
 }
-`
+
+/** A statistic of one wave scale: its steepness variance and mean wavenumber. */
+export interface ScaleStatistics {
+  readonly variance: number
+  readonly wavenumber: number
+}
+
+const smoothstep = (low: number, high: number, x: number): number => {
+  const u = Math.min(1, Math.max(0, (x - low) / (high - low)))
+  return u * u * (3 - 2 * u)
+}
+
+/** The CPU band's statistics as one wave scale. */
+export const bandStatistics = (sea: SeaDescription): ScaleStatistics => {
+  const { count, k, amplitude } = sea.components
+  let variance = 0
+  let weighted = 0
+  for (let i = 0; i < count; i += 1) {
+    const steepness = 0.5 * ((k[i] ?? 0) * (amplitude[i] ?? 0)) ** 2
+    variance += steepness
+    weighted += steepness * (k[i] ?? 0)
+  }
+  return { variance, wavenumber: variance > 0 ? weighted / variance : sea.peakWavenumber }
+}
+
+/**
+ * How long foam lasts in water of `salinity` (psu) as a share of its life on the ocean: fresh water's share at 0,
+ * rising to 1 at the plateau salinity.
+ */
+const salinityShare = (salinity: number, whitecaps: WhitecapTable): number => {
+  const fresh = whitecaps.freshLifetimeShare.value
+  return fresh + (1 - fresh) * Math.min(1, Math.max(0, salinity / whitecaps.plateauSalinity.value))
+}
+
+/**
+ * What a breaker of each wave scale does, from the scale's wave alone. The breaker runs `activePeriods` of its period,
+ * so it covers that share of its wavelength; its crest length is taken equal to that run, which makes the active
+ * breaking area the run squared. Callaghan et al. 2012's two fits carry that area to the patch's largest foam area and
+ * the area to the foam's decay time.
+ */
+export const breakerScales = (
+  sea: SeaDescription,
+  scales: readonly ScaleStatistics[],
+  whitecaps: WhitecapTable,
+  salinity: number,
+): BreakerScale[] =>
+  scales.map(({ variance, wavenumber }) => {
+    const frequency = Math.sqrt(sea.gravity * wavenumber * Math.tanh(wavenumber * sea.depth))
+    const speed = frequency / wavenumber
+    const run = (whitecaps.activePeriods.value * 2 * Math.PI) / wavenumber
+    const patch = whitecaps.patchAreaCoefficient.value * (run * run) ** whitecaps.patchAreaExponent.value
+    const decay = Math.min(
+      whitecaps.decayAreaCoefficient.value * patch ** whitecaps.decayAreaExponent.value,
+      whitecaps.decayLimit.value,
+    )
+    return {
+      variance,
+      wavenumber,
+      frequency,
+      aeration:
+        variance > 0 ? smoothstep(whitecaps.entrainOnsetSpeed.value, whitecaps.entrainFullSpeed.value, speed) : 0,
+      decayRate: 1 / (decay * salinityShare(salinity, whitecaps)),
+      relief: (whitecaps.reliefShare.value * whitecaps.layerSteepness.value) / wavenumber,
+    }
+  })
