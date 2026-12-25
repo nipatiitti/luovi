@@ -183,6 +183,9 @@ importers:
       '@luovi/data':
         specifier: workspace:*
         version: link:../data
+      '@luovi/render-ship':
+        specifier: workspace:*
+        version: link:../render-ship
       '@luovi/sim-world':
         specifier: workspace:*
         version: link:../sim-world

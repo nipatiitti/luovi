@@ -32,7 +32,7 @@ export interface Trim {
   readonly mainsheet: number
   /** Fraction of the track from its windward end: 0.5 is the car centred, 1 the car down to leeward. */
   readonly traveller: number
-  /** m, the backstay's length: 10.49 just taut, 10.25 hard on (the control's range). */
+  /** m, the backstay's length: 10.57 just taut, 10.33 hard on (the control's range). */
   readonly backstay: number
   /** m, the leeward jib sheet; the windward one is left at its slack rest. */
   readonly jibSheet: number
@@ -40,20 +40,20 @@ export interface Trim {
   readonly jibCar: number
 }
 
-// The sheets close-hauled are the rig benchmark's (rig.hboat): mainsheet 0.93 m and the leeward jib sheet 0.2 m give the
+// The sheets close-hauled are the rig benchmark's (rig.hboat): mainsheet 0.85 m and the leeward jib sheet 0.2 m give the
 // H-boat's main and jib the lift and drag the sail dynamometer boat Fujin measured at 31 degrees apparent (ADR 0015,
 // What is validated). The class's trim chains (the hWiki summary, hboat-trim-reference.md on the archive branch
 // claude/project-thread-mqnuze, "Behaviour by wind range") then set the rest by the wind.
 
 /** The wiki's light and medium rows: traveller car central, backstay slack, jib car in the middle of its track. */
-export const MEDIUM: Trim = { mainsheet: 0.93, traveller: 0.5, backstay: 10.49, jibSheet: 0.2, jibCar: 0.5 }
+export const MEDIUM: Trim = { mainsheet: 0.85, traveller: 0.5, backstay: 10.57, jibSheet: 0.2, jibCar: 0.5 }
 
 /**
  * The wiki's fresh row (navakka): traveller car down to leeward, backstay on, jib car aft for twist. The car aft at the
  * same sheet length only sheets the jib in, so the sheet is the 0.25 m at which rig.hboat finds the car aft pulling as
  * the car forward at 0.17 m (its jib-sheet-pull-car-aft gate); backstay on is the control's hard-on end.
  */
-export const FRESH: Trim = { mainsheet: 0.93, traveller: 1, backstay: 10.25, jibSheet: 0.25, jibCar: 0 }
+export const FRESH: Trim = { mainsheet: 0.85, traveller: 1, backstay: 10.33, jibSheet: 0.25, jibCar: 0 }
 
 /**
  * m/s at 10 m from which the class's fresh trim is set. The wiki gives the fresh row no number; its word, navakka, is the

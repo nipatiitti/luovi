@@ -10,7 +10,14 @@ import {
 } from '@luovi/data'
 import { createOceanSurface, type OceanDebug } from '@luovi/render-ocean'
 import { acquireGpu, createSceneRenderer, type RenderSettings, type SceneLayer } from '@luovi/render-scene'
-import { createShipRenderer, type DrawnShip, type ShipSlot } from '@luovi/render-ship'
+import {
+  createShipRenderer,
+  defaultRenderShipSettings,
+  type DrawnShip,
+  hullVolume,
+  type ShipSlot,
+} from '@luovi/render-ship'
+import { readShipBody } from '@luovi/sim-world'
 
 /** One frame's input to the renderer: what the viewer chose and what the simulation shows. */
 export interface ViewerFrame {
@@ -86,6 +93,8 @@ export const startViewer = async (
     if (next.ships !== ships) {
       ships = next.ships
       shipRenderer.setShips(ships)
+      // The sea keeps out of every hull, whatever her deck leaves open.
+      ocean.setDryVolumes(ships.map((ship) => hullVolume(ship.definition.hull, defaultRenderShipSettings)))
     }
     const { slot } = next
     const shipLayer: SceneLayer = {
@@ -95,6 +104,21 @@ export const startViewer = async (
       draw: (pass, sceneGroups) => {
         if (slot !== undefined) shipRenderer.draw(pass, sceneGroups)
       },
+      drawOver: (pass, sceneGroups) => {
+        if (slot !== undefined) shipRenderer.drawOver(pass, sceneGroups)
+      },
+      ...(slot !== undefined &&
+        shipRenderer.casts && {
+          shadows: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined): void => {
+            shipRenderer.shadows(encoder, timestampWrites)
+          },
+          closeShadows: (
+            encoder: GPUCommandEncoder,
+            timestampWrites: GPURenderPassTimestampWrites | undefined,
+          ): void => {
+            shipRenderer.closeShadow(encoder, timestampWrites)
+          },
+        }),
     }
     renderer.render(next.settings, {
       markers: next.markers,
@@ -102,7 +126,13 @@ export const startViewer = async (
       layers: [shipLayer],
       sea: {
         prepare: (view) => {
-          ocean.prepare({ ...view, tick: next.tick, roughnessLength: next.roughnessLength, debug: next.oceanDebug })
+          ocean.prepare({
+            ...view,
+            tick: next.tick,
+            roughnessLength: next.roughnessLength,
+            debug: next.oceanDebug,
+            dryPoses: slot === undefined ? [] : ships.map((ship) => readShipBody(slot.state, ship)),
+          })
         },
         compute: {
           fft: (pass) => {

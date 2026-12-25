@@ -70,3 +70,7 @@ The coefficients above were first formed on sail areas typed into the benchmarks
 ## Amendment, 2026-12-03: which rig benchmarks remain
 
 The suite was culled ([ADR 0010](0010-scenario-contract-and-tiered-benchmarks.md), amendment of 2026-12-03). `rig.section`, `rig.hboat`, `rig.mass` and `rig.determinism` run; `rig.genoa`, `rig.square`, `rig.brig` and `rig.spinnaker` do not, since no ship in `data` carries a genoa, a square sail or a measured spinnaker force. The figures recorded above for them stand as what was checked when the model was accepted, and each gets gates again with the first ship or measurement that needs them.
+
+## Status note, 2026-12-25
+
+A node at a fraction along a spar may stand off the spar's axis: `offset`, metres in the body frame of the drawing, from the spar's point to the node with the spar straight. The spar carries it rigidly, through swing and bend, with no roll about its own axis against the hull. The H-boat's backstay crane is such a node, at station 9.50 and 0.208 m aft of the mast's axis as class plan A.3.2 draws it, where it was a point on the axis. The lever bends her mast about 30% more for each newton in the backstay: hard on, the masthead goes 301 mm aft with 4.4 kN in the wire, where it went 328 mm with 6.2 kN. The field is optional, so the rig contract's version is unchanged and no migration is needed; the benchmarks pass with it. Decided by the owner on 2026-12-24 while dressing the H-boat (ADR 0017).

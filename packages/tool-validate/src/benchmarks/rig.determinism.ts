@@ -51,7 +51,7 @@ const resume = (bench: RigBench, air: TunnelConstants): RigBench => {
 
 const measure = (air: TunnelConstants): Measurement => {
   const bench = startRig(rig, air, 6, ships.hboat.hull.deckHeight)
-  setControl(bench, 'mainsheet', 0.93)
+  setControl(bench, 'mainsheet', 0.85)
   setControl(bench, 'jibSheetPort', 0.2)
   let drive = 0
   for (const degrees of [35, 15, -10, -40]) drive = run(bench, tack(bench, degrees), 1).force[0]

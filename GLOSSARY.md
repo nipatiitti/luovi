@@ -69,8 +69,12 @@ A planform the side-force model acted on: a fin, a rudder, or the submerged hull
 _Avoid_: Foil, appendage (as a synonym), wing
 
 **Rig node**:
-A named attach point in a ship's rig namespace: a fixed point on the hull or a spar, or a sail corner that moves with the cloth. Lines run between rig nodes.
+A named attach point in a ship's rig namespace: a fixed point on the hull or a spar, a point a spar carries rigidly off its axis (a backstay crane), or a sail corner that moves with the cloth. Lines run between rig nodes.
 _Avoid_: Attach point, anchor, vertex
+
+**Dressing**:
+The look of a ship above her hull shell, which only a renderer reads: deck, cabin, cockpit and trim as parts painted in finishes, the fittings that stand on them and on her rig, her wires and her ropes. Authored from her plans, expanded to triangles at load, never baked and never in the simulation (ADR 0017).
+_Avoid_: Decoration, model, props
 
 **Sail set**:
 A named part of a ship's rig that bending on a sail adds to the base rig, such as a jib with its sheets and cars or a spinnaker with its pole, guy and sheet. A scenario's ship instance names the sail sets bent on; a set not bent on is not aboard.

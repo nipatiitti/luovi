@@ -36,38 +36,38 @@ const row = (
 const diagonalEnds =
   'A.1.2, measured: the table gives distances along the diagonals but not their lines; each starts on the centreline at a waterline and ends on a grid intersection of the body plan, and the angles measured on the 300 dpi scan agree with these ends within 0.3 degrees (model decision D2)'
 
-export const hull: AuthoredShip['hull'] = {
-  form: {
-    kind: 'offsets',
-    src: 'A.1.2 table of offsets, printed, every cell verbatim in mm: half-breadths from the centreline, heights from KVL. Station spacing 630 mm printed on A.5.1 ("spacing of design frames"), station 5 at x 0. The stacked keel-line digits at stations 1/2 to 3 1/2, 6 1/2 and 7 are small and read at twice the scan resolution, +/- 2 mm (the model\'s offsetsKeelLineReadings); station 1/2 lower may read -185 for -105',
-    unit: 'mm',
-    stations: { spacing: 630, origin: 5 },
-    waterlines: [
-      { id: 'VL1', z: 600 },
-      { id: 'VL2', z: 450 },
-      { id: 'VL3', z: 300 },
-      { id: 'VL4', z: 150 },
-      { id: 'KVL', z: 0 },
-      { id: 'VL5', z: -150 },
-      { id: 'VL6', z: -300 },
-      { id: 'VL7', z: -450 },
-      { id: 'VL7¼', z: -487.5 },
-      { id: 'VL7½', z: -525 },
-    ],
-    buttocks: [
-      { id: 'V½', y: 150 },
-      { id: 'V1', y: 300 },
-      { id: 'V1½', y: 450 },
-    ],
-    diagonals: [
-      { id: 'D1', from: { y: 0, z: 150 }, to: { y: 450, z: -450 }, src: diagonalEnds },
-      { id: 'D2', from: { y: 0, z: 300 }, to: { y: 900, z: -450 }, src: diagonalEnds },
-      { id: 'D3', from: { y: 0, z: 450 }, to: { y: 1090, z: -150 }, src: diagonalEnds },
-      { id: 'D4', from: { y: 0, z: 600 }, to: { y: 1090, z: 150 }, src: diagonalEnds },
-    ],
-    // One line per printed row, so the table reads as A.1.2 prints it.
-    // prettier-ignore
-    rows: [
+/** The table of offsets by name, for the ship's dressing, which reads the stations and the deck's heights from it. */
+export const offsets: OffsetsTable = {
+  kind: 'offsets',
+  src: 'A.1.2 table of offsets, printed, every cell verbatim in mm: half-breadths from the centreline, heights from KVL. Station spacing 630 mm printed on A.5.1 ("spacing of design frames"), station 5 at x 0. The stacked keel-line digits at stations 1/2 to 3 1/2, 6 1/2 and 7 are small and read at twice the scan resolution, +/- 2 mm (the model\'s offsetsKeelLineReadings); station 1/2 lower may read -185 for -105',
+  unit: 'mm',
+  stations: { spacing: 630, origin: 5 },
+  waterlines: [
+    { id: 'VL1', z: 600 },
+    { id: 'VL2', z: 450 },
+    { id: 'VL3', z: 300 },
+    { id: 'VL4', z: 150 },
+    { id: 'KVL', z: 0 },
+    { id: 'VL5', z: -150 },
+    { id: 'VL6', z: -300 },
+    { id: 'VL7', z: -450 },
+    { id: 'VL7¼', z: -487.5 },
+    { id: 'VL7½', z: -525 },
+  ],
+  buttocks: [
+    { id: 'V½', y: 150 },
+    { id: 'V1', y: 300 },
+    { id: 'V1½', y: 450 },
+  ],
+  diagonals: [
+    { id: 'D1', from: { y: 0, z: 150 }, to: { y: 450, z: -450 }, src: diagonalEnds },
+    { id: 'D2', from: { y: 0, z: 300 }, to: { y: 900, z: -450 }, src: diagonalEnds },
+    { id: 'D3', from: { y: 0, z: 450 }, to: { y: 1090, z: -150 }, src: diagonalEnds },
+    { id: 'D4', from: { y: 0, z: 600 }, to: { y: 1090, z: 150 }, src: diagonalEnds },
+  ],
+  // One line per printed row, so the table reads as A.1.2 prints it.
+  // prettier-ignore
+  rows: [
       row(-1.5, 427, [427, 395, 201, null, null, null, null, null, null, null], [null, 43, 280, 421], [288, 342, null], 633, null, [270]),
       row(-1, 525, [525, 505, 404, null, null, null, null, null, null, null], [null, 166, 394, 524], [196, 239, 346], 625, 640, [174]),
       row(-0.5, 618, [618, 600, 530, 294, null, null, null, null, null, null], [73, 272, 492, 618], [112, 152, 226], 618, 640, [84]),
@@ -95,24 +95,27 @@ export const hull: AuthoredShip['hull'] = {
       row(10.5, 330, [259, 187, 100, 0, null, null, null, null, null, null], [null, 85, 163, 236], [383, 693, null], 768, 795, [156]),
       row(11, 198, [122, 50, null, null, null, null, null, null, null, null], [null, null, 46, 111], [668, null, null], 789, null, [366]),
     ],
-    stem: {
-      profile: [
-        [3.15, 0],
-        [3.465, 0.167],
-        [3.665, 0.304],
-        [3.78, 0.366],
-        [3.854, 0.457],
-        [4.0, 0.609],
-        [4.16, 0.83],
-      ],
-      src: 'A.1.1 profile, measured on the mirrored scan (+/- 3% anisotropy); the forefoot is the keel line at station 10 and the points 315 and 630 mm forward of it agree with the keel line printed at stations 10 1/2 and 11 (A.1.2, +156 and +366); the stem head, 1010 mm forward of station 10 and 830 mm above KVL, is printed on A.1.1',
-    },
-    transom: {
-      bottom: [-4.091, 0.281],
-      top: [-3.925, 0.652],
-      src: "A.2.1 profile, measured (x +/- 25 mm, z +/- 20 mm): retrousse, top forward of bottom, 25 degrees from vertical as A.1.1 prints it; the bottom agrees with the keel line +270 printed at station -1 1/2 (A.1.2), and the stations abaft the transom are the drawing's extended lines (model decision D4)",
-    },
+  stem: {
+    profile: [
+      [3.15, 0],
+      [3.465, 0.167],
+      [3.665, 0.304],
+      [3.78, 0.366],
+      [3.854, 0.457],
+      [4.0, 0.609],
+      [4.16, 0.83],
+    ],
+    src: 'A.1.1 profile, measured on the mirrored scan (+/- 3% anisotropy); the forefoot is the keel line at station 10 and the points 315 and 630 mm forward of it agree with the keel line printed at stations 10 1/2 and 11 (A.1.2, +156 and +366); the stem head, 1010 mm forward of station 10 and 830 mm above KVL, is printed on A.1.1',
   },
+  transom: {
+    bottom: [-4.091, 0.281],
+    top: [-3.925, 0.652],
+    src: "A.2.1 profile, measured (x +/- 25 mm, z +/- 20 mm): retrousse, top forward of bottom, 25 degrees from vertical as A.1.1 prints it; the bottom agrees with the keel line +270 printed at station -1 1/2 (A.1.2), and the stations abaft the transom are the drawing's extended lines (model decision D4)",
+  },
+}
+
+export const hull: AuthoredShip['hull'] = {
+  form: offsets,
   blades: [
     {
       id: 'keel',

@@ -1,3 +1,4 @@
+import { createDryHulls, type DryPose, type DryVolume, dryWgsl } from './dry.ts'
 import type { WhitecapTable } from '@luovi/core'
 import type { SeaDescription } from '@luovi/sim-world'
 import {
@@ -69,6 +70,8 @@ export interface OceanFrame {
    * foam, so a sender holding a displaced point inverts the displacement first.
    */
   readonly foamStamps?: Float64Array
+  /** Where each ship of the dry volumes is this frame, in their order; the sea is not drawn inside their hulls. */
+  readonly dryPoses?: readonly DryPose[]
 }
 
 export interface OceanSurface {
@@ -77,6 +80,8 @@ export interface OceanSurface {
    * flat water. Settings default to those derived from the sea; a host override replaces them whole.
    */
   setSea(sea: SeaDescription | null, settings?: RenderOceanSettings): void
+  /** The hulls of a newly loaded world's ships as volumes the sea keeps out of, in the order `dryPoses` will come. */
+  setDryVolumes(volumes: readonly DryVolume[]): void
   readonly settings: RenderOceanSettings
   /** Tail cascades of the current sea, 0 for flat water; the panel offers a toggle per cascade. */
   readonly cascadeCount: number
@@ -151,6 +156,7 @@ ${sceneWgsl}
 ${phaseWgsl}
 ${waveWgsl}
 ${cascadeWgsl}
+${dryWgsl(3)}
 
 struct Ocean {
   view_projection: mat4x4f,
@@ -471,6 +477,8 @@ fn facet_normal(zeta: vec2f) -> vec3f {
 
 @fragment
 fn fragment_main(in: Varying) -> @location(0) vec4f {
+  // No water is aboard: the surface is not drawn inside a hull.
+  if (inside_a_hull(in.relative)) { discard; }
   let n = ocean.band_covariance.w;
   let backscattering = ocean.cox_munk.w;
   // Every drawn cascade's slope per pixel through the hardware filter, with its covariance over the same footprint from
@@ -701,6 +709,7 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
 export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): OceanSurface => {
   const { device } = target
   const label = 'ocean surface'
+  const dry = createDryHulls(device)
   const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT
   const fieldTexture = { sampleType: 'float', viewDimension: '2d-array' } as const
   const layout = device.createBindGroupLayout({
@@ -737,7 +746,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
   const module = device.createShaderModule({ label, code: surfaceWgsl(target.sceneWgsl, optics.whitecaps) })
   const pipeline = device.createRenderPipeline({
     label,
-    layout: device.createPipelineLayout({ label, bindGroupLayouts: [...target.sceneLayouts, layout] }),
+    layout: device.createPipelineLayout({ label, bindGroupLayouts: [...target.sceneLayouts, layout, dry.layout] }),
     vertex: { module, entryPoint: 'vertex_main' },
     fragment: { module, entryPoint: 'fragment_main', targets: [{ format: target.format }] },
     primitive: { topology: 'triangle-list' },
@@ -896,6 +905,9 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
     setSea: (sea, settings) => {
       state = build(sea, settings ?? defaultRenderOceanSettings(sea), state)
     },
+    setDryVolumes: (volumes) => {
+      dry.setVolumes(volumes)
+    },
     get settings() {
       return state.settings
     },
@@ -974,6 +986,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
         OCEAN_WORD.lace,
       )
       device.queue.writeBuffer(uniform, 0, uniformData)
+      dry.prepare(frame.dryPoses ?? [], [x0, y0], frame.eye)
       tail.prepare(frame.tick)
     },
     encodeTail: (pass) => {
@@ -991,6 +1004,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
         pass.setBindGroup(index, sceneGroup)
       })
       pass.setBindGroup(sceneGroups.length, group)
+      pass.setBindGroup(sceneGroups.length + 1, dry.group)
       pass.setIndexBuffer(indices, 'uint32')
       clipmap.rings.forEach((ring, slot) => {
         const range = ring.hole === undefined ? mesh.full : mesh.holed(ring.hole[0], ring.hole[1])
@@ -1002,6 +1016,7 @@ export const createOceanSurface = (target: OceanTarget, optics: OceanOptics): Oc
       for (const old of [uniform, state.indices, state.waves, state.phases, state.weights, state.rings]) old.destroy()
       tail.destroy()
       foam.destroy()
+      dry.destroy()
     },
   }
 }

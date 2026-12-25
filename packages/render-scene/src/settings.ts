@@ -10,10 +10,11 @@ export interface RenderSettings {
   /** Direction towards the Sun in the horizontal plane, counter-clockwise from east as the camera's yaw. */
   readonly sunAzimuth: number
   /**
-   * Exposure value in photographic stops: the tone curve sees radiance (W m^-2 sr^-1 nm^-1) times 2^-EV, balanced so
-   * the Sun's own spectrum is white. Higher is darker. Fixed until auto exposure exists (ADR 0012).
+   * Exposure compensation in photographic stops, positive brighter. The exposure itself is metered off the light: at 0
+   * a perfect white card facing the Sun sits where the tone curve begins to compress, so no matt surface is pressed
+   * toward white. Each stop above that trades the shading of sunlit whites for a brighter sea and sky.
    */
-  readonly exposureValue: number
+  readonly exposureCompensation: number
   readonly camera: Camera
 }
 

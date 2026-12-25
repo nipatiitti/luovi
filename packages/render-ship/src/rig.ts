@@ -1,44 +1,68 @@
 import type { RigDefinition } from '@luovi/core'
 import type { TurningBlade } from './hull.ts'
 import { add, cross, dot, MATERIAL, type Material, normalize, scale, sub, VERTEX_FLOATS, type Vec3 } from './mesh.ts'
+import type { RopeStyle, RopeWriter } from './ropes.ts'
 import type { RenderShipSettings } from './settings.ts'
 
-// What moves on a ship each frame, written as a plain triangle list in the body frame: the blades the helm turns, the
-// spars along the lines the simulation bent them to, the lines through the rig nodes it placed, and the sails through
-// the strip corners it placed, each strip bellied along its section's arc. The shapes are the derived buffer's own;
-// nothing here moves a node, bends a spar or shapes a sail.
+// What moves on a ship each frame, in the body frame. The blades the helm turns, the spars along the lines the
+// simulation bent them to and the sails through the strip corners it placed, each strip bellied along its section's
+// arc, are written as a plain triangle list. The lines no rope of the dressing is led for are written as ropes through
+// the rig nodes it placed, for the rope renderer to draw. The shapes are the derived buffer's own; nothing here moves a
+// node, bends a spar or shapes a sail.
 
-/** A line's path as a run of round segments through rig nodes. */
+/** A line's path as a rope straight from each rig node to the next. */
 interface Line {
   /** Indices into the composed rig's nodes. */
   readonly nodes: readonly number[]
 }
 
+/**
+ * A spar's section as it is drawn: an oval, which is a circle where its two widths are one. The spar carries the
+ * section by the least turn that takes its axis at rest to its axis now, as it carries the fittings on its faces, so
+ * an oval swings and bends with its spar and never rolls about it.
+ */
+export interface SparSection {
+  /** m, half the section's width along `reference` and half its width square to that. */
+  readonly halfWidths: readonly [number, number]
+  /** Unit vectors in the body frame with the rig at rest: along the spar from heel to tip, and square to that. */
+  readonly restAxis: Vec3
+  readonly reference: Vec3
+  /** m, how far short of its heel and of its tip the drawn tube stops; it is closed at both. */
+  readonly ends: readonly [number, number]
+}
+
 /** How one ship's moving parts are drawn, fixed at load: the spars, which nodes each line runs through, and the sails. */
 export interface RigPlan {
   readonly turning: readonly TurningBlade[]
-  /** m, each spar's radius, in the composed rig's order. */
-  readonly sparRadii: readonly number[]
+  /** Each spar's section, in the composed rig's order. */
+  readonly sparSections: readonly SparSection[]
   /** Points the derived buffer gives each spar's line. */
   readonly sparPoints: number
+  /** The lines drawn straight from node to node: every line of the rig but those a rope of the dressing is led for. */
   readonly lines: readonly Line[]
-  readonly lineRadius: number
   readonly sailCount: number
   readonly stripsPerSail: number
   readonly sides: number
   /** Pieces a strip's arc is drawn in across its chord; the roach past it is one more. */
   readonly sailSegments: number
-  /** Vertices the frame writes, the same every frame. */
+  /** Vertices `writeRig` writes, the same every frame. */
   readonly vertexCount: number
 }
 
-/** The plan for a composed rig whose derived strips number `stripCount` and spar lines `sparWords` words. */
+/**
+ * The plan for a composed rig whose derived strips number `stripCount` and spar lines `sparWords` words. `routed`
+ * names the lines a rope of the dressing is led for (the route solver's `lines`): each is drawn by its rope with its
+ * real parts, so the plan leaves it out and it does not show a second time as a straight rope from node to node.
+ * `sections` gives the section of a spar that is not round, by its id; any other is a tube of the width its wind sees.
+ */
 export const rigPlan = (
   rig: RigDefinition,
   stripCount: number,
   sparWords: number,
   turning: readonly TurningBlade[],
   settings: RenderShipSettings,
+  routed: readonly string[] = [],
+  sections: ReadonlyMap<string, SparSection> = new Map(),
 ): RigPlan => {
   const index = new Map(rig.nodes.map((node, i) => [node.id, i]))
   const at = (id: string): number => {
@@ -52,32 +76,49 @@ export const rigPlan = (
       `${String(sparWords)} words are no line of points for each of ${String(rig.spars.length)} spars`,
     )
   }
-  const lines: Line[] = rig.lines.map((line) => ({ nodes: line.path.map(at) }))
+  const lines: Line[] = rig.lines
+    .filter((line) => !routed.includes(line.id))
+    .map((line) => ({ nodes: line.path.map(at) }))
   const sailCount = rig.sails.length
   const stripsPerSail = sailCount === 0 ? 0 : stripCount / sailCount
   if (!Number.isInteger(stripsPerSail)) {
     throw new RangeError(`${String(stripCount)} strips do not divide among ${String(sailCount)} sails`)
   }
-  const segments = rig.spars.length * (sparPoints - 1) + lines.reduce((sum, line) => sum + line.nodes.length - 1, 0)
-  const blades = turning.reduce((sum, blade) => sum + blade.mesh.indices.length, 0)
+  const segments = rig.spars.length * (sparPoints - 1)
+  const blades = turning.reduce((sum, part) => sum + part.mesh.indices.length, 0)
   return {
     turning,
-    sparRadii: rig.spars.map((spar) => spar.diameter.value / 2),
+    sparSections: rig.spars.map((spar): SparSection => {
+      const radius = spar.diameter.value / 2
+      // A round section looks the same however it is turned, so any axes do for it.
+      return (
+        sections.get(spar.id) ?? {
+          halfWidths: [radius, radius],
+          restAxis: [0, 0, 1],
+          reference: [1, 0, 0],
+          ends: [0, 0],
+        }
+      )
+    }),
     sparPoints,
     lines,
-    lineRadius: settings.lineDiameter / 2,
     sailCount,
     stripsPerSail,
     sides: settings.roundSides,
     sailSegments: settings.sailSegments,
-    // A sail is two rows of quads a strip, each a quad per piece of its arc and one for its roach.
-    vertexCount: blades + 6 * settings.roundSides * segments + 12 * (settings.sailSegments + 1) * stripCount,
+    // A spar is a quad a facet a segment and a fan of triangles closing each end. A sail is two rows of quads a
+    // strip, each a quad per piece of its arc and one for its roach.
+    vertexCount:
+      blades +
+      6 * settings.roundSides * segments +
+      2 * CAP_VERTICES(settings.roundSides) * rig.spars.length +
+      12 * (settings.sailSegments + 1) * stripCount,
   }
 }
 
 /** Writes vertices one after another into a caller-owned array. */
 interface Writer {
-  vertex(position: Vec3, normal: Vec3, material: Material): void
+  vertex(position: Vec3, normal: Vec3, material: number): void
 }
 
 const writer = (out: Float32Array): Writer => {
@@ -102,30 +143,115 @@ const point = (values: Float64Array, i: number): Vec3 => [
   values[3 * i + 2] ?? 0,
 ]
 
-/** An open tube of `sides` facets from a to b, every facet two triangles; a zero-length segment writes it collapsed. */
-const writeTube = (write: Writer, a: Vec3, b: Vec3, radius: number, sides: number, material: Material): void => {
-  const axis = normalize(sub(b, a), [0, 0, 1])
-  // Any direction not along the axis starts the ring.
-  const across = normalize(cross(axis, Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]), [1, 0, 0])
+/** The least 1 + cosine a spar's turn is divided by, as the dressing's own carrying of a spar's fittings has it. */
+const LEAST_TURN_DIVISOR = 1e-9
+
+/** What stands in for a point an index does not reach, which nothing read within its own bounds ever needs. */
+const ORIGIN: Vec3 = [0, 0, 0]
+
+/** Vertices of the fan that closes one end of a tube of `sides` facets: a triangle for every corner but two. */
+const CAP_VERTICES = (sides: number): number => 3 * Math.max(sides - 2, 0)
+
+/** A point of a section's oval, from the spar's line, and the normal of the spar's surface there. */
+interface Corner {
+  readonly out: Vec3
+  readonly normal: Vec3
+}
+
+/** The corners of `section` where the spar runs along `axis`, by their number round it. */
+const ovalOf = (section: SparSection, axis: Vec3, sides: number): ((j: number) => Corner) => {
+  const { restAxis, reference } = section
+  const [along, square] = section.halfWidths
+  // Rodrigues' turn about restAxis x axis, the least that takes one to the other. A segment laid back along its
+  // spar at rest has no least turn; the bound keeps its section finite there.
+  const about = cross(restAxis, axis)
+  const cos = dot(restAxis, axis)
+  const across = add(
+    add(scale(reference, cos), cross(about, reference)),
+    scale(about, dot(about, reference) / Math.max(1 + cos, LEAST_TURN_DIVISOR)),
+  )
   const around = cross(axis, across)
-  const ring = Array.from({ length: sides + 1 }, (_, j): Vec3 => {
+  // The normal leans toward the narrow way as the oval's side flattens.
+  return (j) => {
     const angle = (2 * Math.PI * j) / sides
-    return add(scale(across, Math.cos(angle)), scale(around, Math.sin(angle)))
-  })
+    const [c, s] = [Math.cos(angle), Math.sin(angle)]
+    return {
+      out: add(scale(across, along * c), scale(around, square * s)),
+      normal: normalize(add(scale(across, square * c), scale(around, along * s)), across),
+    }
+  }
+}
+
+/**
+ * An open tube of `sides` facets from a to b with the oval `section`, every facet two triangles; a zero-length segment
+ * writes it collapsed.
+ */
+const writeTube = (write: Writer, a: Vec3, b: Vec3, section: SparSection, sides: number, material: Material): void => {
+  const corner = ovalOf(section, normalize(sub(b, a), section.restAxis), sides)
+  let from = corner(0)
   for (let j = 0; j < sides; j += 1) {
-    const n0 = ring[j] ?? across
-    const n1 = ring[j + 1] ?? across
-    const a0 = add(a, scale(n0, radius))
-    const a1 = add(a, scale(n1, radius))
-    const b0 = add(b, scale(n0, radius))
-    const b1 = add(b, scale(n1, radius))
+    const to = corner(j + 1)
+    const n0 = from.normal
+    const n1 = to.normal
+    const a0 = add(a, from.out)
+    const a1 = add(a, to.out)
+    const b0 = add(b, from.out)
+    const b1 = add(b, to.out)
     write.vertex(a0, n0, material)
     write.vertex(b0, n0, material)
     write.vertex(b1, n1, material)
     write.vertex(a0, n0, material)
     write.vertex(b1, n1, material)
     write.vertex(a1, n1, material)
+    from = to
   }
+}
+
+/** The flat end of a tube at `at`, facing along `outward`, a unit vector: a fan over the section's corners. */
+const writeCap = (
+  write: Writer,
+  at: Vec3,
+  outward: Vec3,
+  section: SparSection,
+  sides: number,
+  material: Material,
+): void => {
+  const corner = ovalOf(section, outward, sides)
+  const first = add(at, corner(0).out)
+  for (let j = 1; j + 1 < sides; j += 1) {
+    write.vertex(first, outward, material)
+    write.vertex(add(at, corner(j).out), outward, material)
+    write.vertex(add(at, corner(j + 1).out), outward, material)
+  }
+}
+
+/**
+ * A spar's line with `ends` m taken off its heel and its tip: as many points as it had, those within an end moved
+ * along the line to where the end stops, so that the segments there have no length.
+ */
+const trimmed = (line: readonly Vec3[], ends: readonly [number, number]): Vec3[] => {
+  const reached = [0]
+  for (let j = 1; j < line.length; j += 1) {
+    const [from, to] = [line[j - 1] ?? ORIGIN, line[j] ?? ORIGIN]
+    reached.push((reached[j - 1] ?? 0) + Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]))
+  }
+  const length = reached[reached.length - 1] ?? 0
+  // Ends that meet or pass each other leave nothing of the spar: both stop at their middle.
+  const low = Math.min(ends[0], (length + ends[0] - ends[1]) / 2)
+  const high = Math.max(length - ends[1], low)
+  const at = (arc: number): Vec3 => {
+    const after = Math.max(
+      1,
+      reached.findIndex((r) => r >= arc),
+    )
+    const [from, to] = [line[after - 1] ?? ORIGIN, line[after] ?? ORIGIN]
+    const [r0, r1] = [reached[after - 1] ?? 0, reached[after] ?? 0]
+    return add(from, scale(sub(to, from), r1 > r0 ? (arc - r0) / (r1 - r0) : 0))
+  }
+  return line.map((p, j) => {
+    const arc = reached[j] ?? 0
+    return arc < low ? at(low) : arc > high ? at(high) : p
+  })
 }
 
 /** One section of a sail as drawn: points from edge A along the arc to its end, then the corner on edge B. */
@@ -235,10 +361,10 @@ const writeSail = (
         const here = rows[row]
         const span = sub(
           rows[Math.min(row + 1, last)]?.points[p] ?? [0, 0, 1],
-          rows[Math.max(row - 1, 0)]?.points[p] ?? [0, 0, 0],
+          rows[Math.max(row - 1, 0)]?.points[p] ?? ORIGIN,
         )
         const tangent = here?.tangents[roach ? segments + 1 : p] ?? [1, 0, 0]
-        write.vertex(here?.points[p] ?? [0, 0, 0], normalize(cross(tangent, span), [0, 1, 0]), MATERIAL.sail)
+        write.vertex(here?.points[p] ?? ORIGIN, normalize(cross(tangent, span), [0, 1, 0]), MATERIAL.sail)
       }
       vertex(i, j)
       vertex(i, j + 1)
@@ -280,27 +406,44 @@ export interface RigShape {
 }
 
 /**
- * Writes the frame's moving parts into `out`, plan.vertexCount vertices: the helm's blades, then every spar and line,
- * then every sail.
+ * Writes the frame's moving parts but the lines into `out`, plan.vertexCount vertices: the helm's blades, then every
+ * spar, then every sail.
  */
 export const writeRig = (plan: RigPlan, helm: number, shape: RigShape, out: Float32Array): void => {
   const write = writer(out)
   for (const blade of plan.turning) writeTurning(write, blade, helm)
-  plan.sparRadii.forEach((radius, k) => {
-    for (let j = 0; j + 1 < plan.sparPoints; j += 1) {
-      const a = point(shape.spars, k * plan.sparPoints + j)
-      const b = point(shape.spars, k * plan.sparPoints + j + 1)
-      writeTube(write, a, b, radius, plan.sides, MATERIAL.spar)
+  plan.sparSections.forEach((section, k) => {
+    const whole = Array.from({ length: plan.sparPoints }, (_, j) => point(shape.spars, k * plan.sparPoints + j))
+    const line = trimmed(whole, section.ends)
+    for (let j = 0; j + 1 < line.length; j += 1) {
+      writeTube(write, line[j] ?? ORIGIN, line[j + 1] ?? ORIGIN, section, plan.sides, MATERIAL.spar)
     }
+    // Each end faces the way the spar's own line runs out of it there, which a trimmed end's flat segments have lost.
+    const [heel, next] = [whole[0] ?? ORIGIN, whole[1] ?? ORIGIN]
+    const [tip, last] = [whole[whole.length - 1] ?? ORIGIN, whole[whole.length - 2] ?? ORIGIN]
+    const sides = plan.sides
+    writeCap(write, line[0] ?? heel, normalize(sub(heel, next), section.restAxis), section, sides, MATERIAL.spar)
+    writeCap(
+      write,
+      line[line.length - 1] ?? tip,
+      normalize(sub(tip, last), section.restAxis),
+      section,
+      sides,
+      MATERIAL.spar,
+    )
   })
-  for (const line of plan.lines) {
-    for (let k = 0; k + 1 < line.nodes.length; k += 1) {
-      const a = point(shape.nodes, line.nodes[k] ?? 0)
-      const b = point(shape.nodes, line.nodes[k + 1] ?? 0)
-      writeTube(write, a, b, plan.lineRadius, plan.sides, MATERIAL.line)
-    }
-  }
   for (let s = 0; s < plan.sailCount; s += 1) {
     writeSail(write, shape.strips, shape.sections, s * plan.stripsPerSail, plan.stripsPerSail, plan.sailSegments)
+  }
+}
+
+/**
+ * Writes every line of the plan as a rope through the rig nodes its path names, all of one `style`. A line carries no
+ * haul in the derived buffer yet, so its pattern stays where it is on the rope.
+ */
+export const writeLines = (plan: RigPlan, nodes: Float64Array, style: RopeStyle, ropes: RopeWriter): void => {
+  for (const line of plan.lines) {
+    ropes.begin(style, 0)
+    for (const node of line.nodes) ropes.point(nodes[3 * node] ?? 0, nodes[3 * node + 1] ?? 0, nodes[3 * node + 2] ?? 0)
   }
 }

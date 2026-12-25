@@ -146,16 +146,18 @@ export interface RigStepper {
 export const createRigStepper = (rig: Rig): RigStepper => {
   const { hullCount, particleCount, nodeCount, stripCount, termOffset, termPoint, airDensity, gravity } = rig
   const pointCount = hullCount + particleCount
+  const standoffs = rig.standoffCount
   const spars = rig.sparHeel.length
   const lines = rig.lineIds.length
 
   const weight = Float64Array.from(rig.termWeightAtRest)
-  const x = new Float64Array(3 * pointCount)
-  const v = new Float64Array(3 * pointCount)
+  // The standoffs follow the points: an arm each in x and its rate in v, with no mass to take a force themselves.
+  const x = new Float64Array(3 * (pointCount + standoffs))
+  const v = new Float64Array(3 * (pointCount + standoffs))
   const xBefore = new Float64Array(3 * particleCount)
   const vBefore = new Float64Array(3 * particleCount)
   const force = new Float64Array(3 * particleCount)
-  const inverseMass = new Float64Array(pointCount)
+  const inverseMass = new Float64Array(pointCount + standoffs)
   for (let k = 0; k < particleCount; k += 1) inverseMass[hullCount + k] = 1 / (rig.particleMass[k] ?? 1)
   const hullArm = new Float64Array(3 * hullCount)
 
@@ -282,6 +284,114 @@ export const createRigStepper = (rig: Rig): RigStepper => {
     out[o + 2] = sz
   }
 
+  // One standoff's carriers: the spar's unit tangent t, the hull's tangent h and the hull's arm a, xyz each, then the
+  // length of the spar's tangent before it was made a unit, k = 1 / (1 + t . h) and q = t . a. The least rotation
+  // that lays h on t takes a, which is square to h, to a - q k (h + t).
+  const carrier = new Float64Array(12)
+  const carrierRate = new Float64Array(9)
+  const pulled = new Float64Array(3)
+
+  const measureCarrier = (from: Float64Array, standoff: number): void => {
+    readNode(from, rig.standoffTangent[standoff] ?? 0, carrier, 0)
+    readNode(from, rig.standoffHullTangent[standoff] ?? 0, carrier, 3)
+    readNode(from, rig.standoffHullArm[standoff] ?? 0, carrier, 6)
+    const hx = carrier[3] ?? 0
+    const hy = carrier[4] ?? 0
+    const hz = carrier[5] ?? 0
+    const dx = carrier[0] ?? 0
+    const dy = carrier[1] ?? 0
+    const dz = carrier[2] ?? 0
+    const length = sqrt(dx * dx + dy * dy + dz * dz)
+    // A spar drawn together to nothing has no tangent of its own, and the arm stays as the hull carries it.
+    const tx = length > TINY ? dx / length : hx
+    const ty = length > TINY ? dy / length : hy
+    const tz = length > TINY ? dz / length : hz
+    carrier[0] = tx
+    carrier[1] = ty
+    carrier[2] = tz
+    carrier[9] = length
+    // A spar laid back along itself has no least rotation; the bound keeps the arm finite there.
+    carrier[10] = 1 / max(1 + tx * hx + ty * hy + tz * hz, TINY)
+    carrier[11] = tx * (carrier[6] ?? 0) + ty * (carrier[7] ?? 0) + tz * (carrier[8] ?? 0)
+  }
+
+  /**
+   * Writes each standoff's arm into `points` from the points before it there, whichever frame they are in, and with
+   * `rates` its rate of change from theirs. A standoff's carriers may ride on an earlier standoff (a boom's fitting, the
+   * boom on a gooseneck standing off the mast), never a later one, so one pass in order places them all.
+   */
+  const placeStandoffs = (points: Float64Array, rates: Float64Array | null): void => {
+    for (let s = 0; s < standoffs; s += 1) {
+      measureCarrier(points, s)
+      const o = 3 * (pointCount + s)
+      const k = carrier[10] ?? 0
+      const q = carrier[11] ?? 0
+      for (let axis = 0; axis < 3; axis += 1) {
+        points[o + axis] = (carrier[6 + axis] ?? 0) - q * k * ((carrier[3 + axis] ?? 0) + (carrier[axis] ?? 0))
+      }
+      if (rates === null) continue
+      readNode(rates, rig.standoffTangent[s] ?? 0, carrierRate, 0)
+      readNode(rates, rig.standoffHullTangent[s] ?? 0, carrierRate, 3)
+      readNode(rates, rig.standoffHullArm[s] ?? 0, carrierRate, 6)
+      // The unit tangent turns by the part of its node's rate square to it.
+      const length = carrier[9] ?? 0
+      const along =
+        (carrier[0] ?? 0) * (carrierRate[0] ?? 0) +
+        (carrier[1] ?? 0) * (carrierRate[1] ?? 0) +
+        (carrier[2] ?? 0) * (carrierRate[2] ?? 0)
+      let qRate = 0
+      let turnedRate = 0
+      for (let axis = 0; axis < 3; axis += 1) {
+        const tRate = length > TINY ? ((carrierRate[axis] ?? 0) - along * (carrier[axis] ?? 0)) / length : 0
+        carrierRate[axis] = tRate
+        qRate += tRate * (carrier[6 + axis] ?? 0) + (carrier[axis] ?? 0) * (carrierRate[6 + axis] ?? 0)
+        turnedRate += tRate * (carrier[3 + axis] ?? 0) + (carrier[axis] ?? 0) * (carrierRate[3 + axis] ?? 0)
+      }
+      const kRate = -k * k * turnedRate
+      for (let axis = 0; axis < 3; axis += 1) {
+        rates[o + axis] =
+          (carrierRate[6 + axis] ?? 0) -
+          (qRate * k + q * kRate) * ((carrier[3 + axis] ?? 0) + (carrier[axis] ?? 0)) -
+          q * k * ((carrierRate[3 + axis] ?? 0) + (carrierRate[axis] ?? 0))
+      }
+    }
+  }
+
+  // The particles a standoff's arm turns with. A projection that moves one of them places the arms again, so that
+  // the next constraint reads them where they now are; one that moves none leaves them as they stand.
+  const turnsStandoff = new Uint8Array(pointCount)
+  for (let s = 0; s < standoffs; s += 1) {
+    const tangent = rig.standoffTangent[s] ?? 0
+    for (let t = termOffset[tangent] ?? 0; t < (termOffset[tangent + 1] ?? 0); t += 1) {
+      const point = termPoint[t] ?? 0
+      if (point < pointCount) turnsStandoff[point] = 1
+    }
+  }
+
+  /**
+   * Writes to `pulled` what a force on a standoff is to the node of its spar's tangent: the force that does the same
+   * work when the tangent turns, which is the moment of the lever on the spar. What the hull's own carriers take of it
+   * needs no account, as no force on a point of the hull does: the hull's load is read off the particles' momentum.
+   */
+  const pullTangent = (standoff: number, fx: number, fy: number, fz: number): void => {
+    measureCarrier(x, standoff)
+    const length = carrier[9] ?? 0
+    const k = carrier[10] ?? 0
+    const q = carrier[11] ?? 0
+    const both =
+      fx * ((carrier[3] ?? 0) + (carrier[0] ?? 0)) +
+      fy * ((carrier[4] ?? 0) + (carrier[1] ?? 0)) +
+      fz * ((carrier[5] ?? 0) + (carrier[2] ?? 0))
+    const gx = -k * both * (carrier[6] ?? 0) + q * k * k * both * (carrier[3] ?? 0) - q * k * fx
+    const gy = -k * both * (carrier[7] ?? 0) + q * k * k * both * (carrier[4] ?? 0) - q * k * fy
+    const gz = -k * both * (carrier[8] ?? 0) + q * k * k * both * (carrier[5] ?? 0) - q * k * fz
+    // Only the part square to the tangent turns it.
+    const along = gx * (carrier[0] ?? 0) + gy * (carrier[1] ?? 0) + gz * (carrier[2] ?? 0)
+    pulled[0] = length > TINY ? (gx - along * (carrier[0] ?? 0)) / length : 0
+    pulled[1] = length > TINY ? (gy - along * (carrier[1] ?? 0)) / length : 0
+    pulled[2] = length > TINY ? (gz - along * (carrier[2] ?? 0)) / length : 0
+  }
+
   /** Puts the hull's points where the hull is `time` seconds into the step, turning about its angular velocity. */
   const placeHull = (motion: RigMotion, time: number): void => {
     const wx = motion.angularVelocity[0] ?? 0
@@ -329,6 +439,27 @@ export const createRigStepper = (rig: Rig): RigStepper => {
     }
   }
 
+  /**
+   * A force between parts of the rig: it moves particles and is no load on the rig from outside. The share a standoff
+   * takes goes on to the node of its spar's tangent.
+   */
+  const applyInside = (node: number, fx: number, fy: number, fz: number): void => {
+    for (let t = termOffset[node] ?? 0; t < (termOffset[node + 1] ?? 0); t += 1) {
+      const point = termPoint[t] ?? 0
+      if (point < hullCount) continue
+      const w = weight[t] ?? 0
+      if (point >= pointCount) {
+        pullTangent(point - pointCount, w * fx, w * fy, w * fz)
+        applyInside(rig.standoffTangent[point - pointCount] ?? 0, pulled[0] ?? 0, pulled[1] ?? 0, pulled[2] ?? 0)
+        continue
+      }
+      const p = 3 * (point - hullCount)
+      force[p] = (force[p] ?? 0) + w * fx
+      force[p + 1] = (force[p + 1] ?? 0) + w * fy
+      force[p + 2] = (force[p + 2] ?? 0) + w * fz
+    }
+  }
+
   /** A force from outside the rig (air, gravity) at a node: it goes to the particles by weight and into the totals. */
   const applyForce = (node: number, fx: number, fy: number, fz: number): void => {
     const o = 3 * node
@@ -341,28 +472,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
     outsideMx += ry * fz - rz * fy
     outsideMy += rz * fx - rx * fz
     outsideMz += rx * fy - ry * fx
-    for (let t = termOffset[node] ?? 0; t < (termOffset[node + 1] ?? 0); t += 1) {
-      const point = termPoint[t] ?? 0
-      if (point < hullCount) continue
-      const p = 3 * (point - hullCount)
-      const w = weight[t] ?? 0
-      force[p] = (force[p] ?? 0) + w * fx
-      force[p + 1] = (force[p + 1] ?? 0) + w * fy
-      force[p + 2] = (force[p + 2] ?? 0) + w * fz
-    }
-  }
-
-  /** A force between parts of the rig: it moves particles and is no load on the rig from outside. */
-  const applyInside = (node: number, fx: number, fy: number, fz: number): void => {
-    for (let t = termOffset[node] ?? 0; t < (termOffset[node + 1] ?? 0); t += 1) {
-      const point = termPoint[t] ?? 0
-      if (point < hullCount) continue
-      const p = 3 * (point - hullCount)
-      const w = weight[t] ?? 0
-      force[p] = (force[p] ?? 0) + w * fx
-      force[p + 1] = (force[p + 1] ?? 0) + w * fy
-      force[p + 2] = (force[p + 2] ?? 0) + w * fz
-    }
+    applyInside(node, fx, fy, fz)
   }
 
   /**
@@ -434,13 +544,18 @@ export const createRigStepper = (rig: Rig): RigStepper => {
     for (let t = termOffset[node] ?? 0; t < (termOffset[node + 1] ?? 0); t += 1) {
       const point = termPoint[t] ?? 0
       if (point < hullCount) continue
+      const w = weight[t] ?? 0
+      if (point >= pointCount) {
+        pullTangent(point - pointCount, w * gx, w * gy, w * gz)
+        addGradient(rig.standoffTangent[point - pointCount] ?? 0, pulled[0] ?? 0, pulled[1] ?? 0, pulled[2] ?? 0)
+        continue
+      }
       if ((marked[point] ?? 0) === 0) {
         marked[point] = 1
         touched[touchedCount] = point
         touchedCount += 1
       }
       const p = 3 * point
-      const w = weight[t] ?? 0
       gradient[p] = (gradient[p] ?? 0) + w * gx
       gradient[p + 1] = (gradient[p + 1] ?? 0) + w * gy
       gradient[p + 2] = (gradient[p + 2] ?? 0) + w * gz
@@ -463,8 +578,10 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       sum += (inverseMass[point] ?? 0) * (gx * gx + gy * gy + gz * gz)
     }
     const multiplier = sum > 0 ? -violation / sum : 0
+    let turned = false
     for (let k = 0; k < touchedCount; k += 1) {
       const point = touched[k] ?? 0
+      if ((turnsStandoff[point] ?? 0) !== 0) turned = true
       const p = 3 * point
       const move = (inverseMass[point] ?? 0) * multiplier
       x[p] = (x[p] ?? 0) + move * (gradient[p] ?? 0)
@@ -476,6 +593,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       marked[point] = 0
     }
     touchedCount = 0
+    if (turned) placeStandoffs(x, null)
     return multiplier
   }
 
@@ -554,6 +672,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   }
 
   const refreshNodes = (): void => {
+    placeStandoffs(x, v)
     for (let n = 0; n < nodeCount; n += 1) {
       readNode(x, n, nodePosition, 3 * n)
       readNode(v, n, nodeVelocity, 3 * n)
@@ -1124,7 +1243,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
   }
 
   const namedNodes = Int32Array.from(rig.nodeIds, (id) => rig.nodeIndex.get(id) ?? 0)
-  const bodyPoint = new Float64Array(3 * pointCount)
+  const bodyPoint = new Float64Array(3 * (pointCount + standoffs))
   const bodyNode = new Float64Array(3 * nodeCount)
   bodyPoint.set(rig.hullBody)
 
@@ -1146,6 +1265,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
       bodyPoint[p + 1] = (r[1] ?? 0) * dx + (r[4] ?? 0) * dy + (r[7] ?? 0) * dz
       bodyPoint[p + 2] = (r[2] ?? 0) * dx + (r[5] ?? 0) * dy + (r[8] ?? 0) * dz
     }
+    placeStandoffs(bodyPoint, null)
     for (let n = 0; n < nodeCount; n += 1) readNode(bodyPoint, n, bodyNode, 3 * n)
   }
 
@@ -1317,6 +1437,7 @@ export const createRigStepper = (rig: Rig): RigStepper => {
         x[p] = (x[p] ?? 0) + h * speed
       }
       placeHull(motion, (sub + 1) * h)
+      placeStandoffs(x, null)
       for (let r = 0; r < rig.rungA.length; r += 1) projectRung(r, stepSquared)
       // An edge is a chain of stiff pieces, and one pass hands a pull on from one piece to the next only: a stay of
       // many pieces would stand slacker than the same stay of few. So the edges are swept several times, up and then

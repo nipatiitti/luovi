@@ -9,10 +9,12 @@
     "packages/data": { "entry": ["src/ships/*/authored/ship.ts"] },
     // The CLI that `pnpm bake` runs, and the worker it starts by URL for each ship.
     "packages/tool-bake": { "entry": ["src/cli.ts", "src/worker.ts"] },
+    // The spars' sections of a dressing, until the ship renderer imports them; then this entry goes.
+    "packages/render-ship": { "entry": ["src/dressing/spars.ts"] },
     "packages/tool-validate": {
-      // The CLI that `pnpm validate` runs, the explicit benchmark list, and the browser page that run-browsers.ts
-      // hands to Vite by URL rather than by import.
-      "entry": ["src/cli.ts", "src/benchmarks/index.ts", "src/engines/page.ts"],
+      // The CLI that `pnpm validate` runs, the explicit benchmark list, the browser page that run-browsers.ts hands to
+      // Vite by URL rather than by import, and the CLI that `pnpm dressing:check` runs.
+      "entry": ["src/cli.ts", "src/benchmarks/index.ts", "src/engines/page.ts", "src/dressings.ts"],
     },
   },
 }

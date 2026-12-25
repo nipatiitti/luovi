@@ -14,6 +14,9 @@
       "path": "../data"
     },
     {
+      "path": "../render-ship"
+    },
+    {
       "path": "../sim-world"
     }
   ]

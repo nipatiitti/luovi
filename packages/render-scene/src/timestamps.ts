@@ -32,6 +32,8 @@ export const createPassTimestamps = <Name extends string>(
     usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   })
   const latest = new Map<string, number>()
+  // The begin time of each pass as last read.
+  const begun = new BigInt64Array(names.length)
   let reading = false
   let copied = false
 
@@ -42,6 +44,12 @@ export const createPassTimestamps = <Name extends string>(
     names.forEach((name, i) => {
       const begin = ticks[2 * i]
       const end = ticks[2 * i + 1]
+      // A query nothing wrote this frame still holds an earlier frame's times: the pass was empty or not opened.
+      if (begin !== undefined && begin === begun[i]) {
+        latest.set(name, 0)
+        return
+      }
+      begun[i] = begin ?? 0n
       // Timestamps are nanoseconds; a pass the driver reordered can read end before begin, which is no measurement.
       if (begin !== undefined && end !== undefined && end >= begin) latest.set(name, Number(end - begin) / 1e6)
     })

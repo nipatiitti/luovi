@@ -39,7 +39,7 @@ const scenario = {
       sailSets: ['jib'],
       pose: { x: 0, y: 0, yaw: 135 * DEGREE },
       velocity: { linear: [2.5, 0, 0], angular: [0, 0, 0] },
-      controls: { jibSheetStarboard: 0.2, mainsheet: 0.93 },
+      controls: { jibSheetStarboard: 0.2, mainsheet: 0.85 },
     },
   ],
 }

@@ -25,7 +25,7 @@ const beat: ScenarioInput = {
       sailSets: ['jib'],
       pose: { x: 0, y: 0, yaw: toRadians(135) },
       velocity: { linear: [2.5, 0, 0], angular: [0, 0, 0] },
-      controls: { crew: 0, jibSheetStarboard: 0.2, mainsheet: 0.93, traveller: 0.5 },
+      controls: { crew: 0, jibSheetStarboard: 0.2, mainsheet: 0.85, traveller: 0.5 },
     },
   ],
 }
@@ -39,7 +39,7 @@ export const BEAT: Showcase = { name: 'H-boat beating, sailing day', document: b
  */
 const beatBent: ScenarioInput = {
   ...beat,
-  ships: beat.ships.map((ship) => ({ ...ship, controls: { ...ship.controls, backstay: 10.25 } })),
+  ships: beat.ships.map((ship) => ({ ...ship, controls: { ...ship.controls, backstay: 10.33 } })),
 }
 
 export const BEAT_BACKSTAY: Showcase = { name: 'H-boat beating, backstay hard on, sailing day', document: beatBent }

@@ -36,7 +36,20 @@ const RigNodeSchema = v.variant('kind', [
   v.strictObject({ id, kind: v.literal('hull'), position: Vec3Schema }),
   /** `mass`: kg, what is lumped at the node, such as a clew's ring and patches. */
   v.strictObject({ id, kind: v.literal('free'), position: Vec3Schema, mass: NonNegativeCitedSchema }),
-  v.strictObject({ id, kind: v.literal('spar'), spar: id, at: fraction }),
+  v.strictObject({
+    id,
+    kind: v.literal('spar'),
+    spar: id,
+    at: fraction,
+    /**
+     * m, for a node that stands off the spar on a fitting bolted to it (a backstay crane, a tang, a bail under a boom):
+     * from the spar's point at `at` to the node, in the body frame of the drawing like every position here, with the
+     * spar straight and where the definition puts it. The spar carries it rigidly: it turns as the spar's axis turns at
+     * `at`, swing and bend alike, and does not roll about that axis against the hull. A pull on the node loads the
+     * spar at `at` with the pull and with its moment about that point. Absent, the node is on the axis.
+     */
+    offset: v.optional(Vec3Schema),
+  }),
   v.strictObject({ id, kind: v.literal('slide'), from: id, to: id, control: id }),
 ])
 

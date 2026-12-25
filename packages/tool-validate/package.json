@@ -15,6 +15,7 @@
   "dependencies": {
     "@luovi/core": "workspace:*",
     "@luovi/data": "workspace:*",
+    "@luovi/render-ship": "workspace:*",
     "@luovi/sim-world": "workspace:*"
   },
   "devDependencies": {

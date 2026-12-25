@@ -17,6 +17,7 @@
     "skipLibCheck": true,
     "paths": {
       "@luovi/core/math": ["./packages/core/src/math/index.ts"],
+      "@luovi/data/dressing": ["./packages/data/src/dressing.ts"],
       "@luovi/*": ["./packages/*/src/index.ts"]
     },
     "noEmitOnError": true,
