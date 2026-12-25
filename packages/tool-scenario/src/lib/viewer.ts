@@ -112,6 +112,12 @@ export const startViewer = async (
           shadows: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined): void => {
             shipRenderer.shadows(encoder, timestampWrites)
           },
+          closeShadows: (
+            encoder: GPUCommandEncoder,
+            timestampWrites: GPURenderPassTimestampWrites | undefined,
+          ): void => {
+            shipRenderer.closeShadow(encoder, timestampWrites)
+          },
         }),
     }
     renderer.render(next.settings, {

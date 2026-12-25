@@ -77,8 +77,8 @@ export interface RopeShade {
   wgsl(group: number): string
   /** The layout of that group. */
   readonly layout: GPUBindGroupLayout
-  /** The Sun's view her shade is read from, for her ropes to cast into it; without it they cast nothing. */
-  readonly sun?: RopeSunView
+  /** The Sun's views her shade is read from, for her ropes to cast into; without any they cast nothing. */
+  readonly suns: readonly RopeSunView[]
 }
 
 /**
@@ -94,8 +94,6 @@ export interface RopeSunView {
   /** A WGSL expression over `ship` for the width of one texel of the view, m: the least width a rope is cast at. */
   readonly texel: string
   readonly depthFormat: GPUTextureFormat
-  /** How far a rope's depth is pushed back, in units of its slope across one texel, as the ship's own surfaces are. */
-  readonly slopeBias: number
 }
 
 /** What the scene lends the ropes, the same as it lends the ships. */
@@ -144,10 +142,10 @@ export interface RopeRenderer {
    */
   begin(pass: GPURenderPassEncoder, sceneGroups: readonly GPUBindGroup[], shade?: GPUBindGroup): void
   /**
-   * Sets up an open pass into a ship's `RopeSunView` for that ship's `ShipRopes.cast`; it leaves the pass's pipeline
-   * and its group 0 the ropes' own.
+   * Sets up an open pass into one of a ship's `RopeShade.suns`, by its place among them, for that ship's
+   * `ShipRopes.cast`; it leaves the pass's pipeline and its group 0 the ropes' own.
    */
-  beginCast(pass: GPURenderPassEncoder): void
+  beginCast(pass: GPURenderPassEncoder, sun: number): void
   destroy(): void
 }
 
@@ -511,7 +509,10 @@ fn fragment_main(in: RopeVarying) -> @location(0) vec4f {
   let direct = sun_and_sky_irradiance(world, sun).sun;
   // The shade is laid in world axes from the body origin, before the planet's drop.
   let relative = in.from_eye - ship.origin_from_eye + vec3f(0.0, 0.0, curvature_drop(in.from_eye.xy));
-  let sun_on = direct * cosine * sun_visibility(relative, normalize(mean_normal), in.position.xy);
+  // The rope casts as a ribbon through its centreline, and a lookup from that same centreline would find the rope's own
+  // caster wherever the map's texel is finer than the rope is thick. So the Sun is looked for from the round's surface.
+  let on_round = relative + rise * rope.radius * facing;
+  let sun_on = direct * cosine * sun_visibility(on_round, normalize(mean_normal), in.position.xy);
   let shade = shade_light(world, relative, normalize(mean_normal));
 
   let colour = mix(rope.base, rope.tracer, relief.tracer);
@@ -550,8 +551,8 @@ ${
 `
 
 /** The ropes' depth from the Sun: the same ribbons, turned to face the Sun and no narrower than a texel of its view. */
-const casterWgsl = (shade: RopeShade, sun: RopeSunView, settings: RopeSettings): string => /* wgsl */ `
-${ribbonWgsl(0, shade.shipMembers, settings)}
+const casterWgsl = (shipMembers: string, sun: RopeSunView, settings: RopeSettings): string => /* wgsl */ `
+${ribbonWgsl(0, shipMembers, settings)}
 
 @vertex
 fn vertex_main(@builtin(instance_index) segment: u32, @builtin(vertex_index) corner: u32) -> @builtin(position) vec4f {
@@ -726,7 +727,7 @@ export const createRopeRenderer = (
     depthStencil: { format: target.depthFormat, depthWriteEnabled: true, depthCompare: 'greater' },
   })
   // The Sun's pass holds the ropes alone: her uniform, the points and the ropes' radii.
-  const sun = shade?.sun
+  const suns = shade?.suns ?? []
   const casterLayout = device.createBindGroupLayout({
     label: 'rope caster',
     entries: [
@@ -735,24 +736,25 @@ export const createRopeRenderer = (
       { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
     ],
   })
-  const casterPipeline =
-    shade === undefined || sun === undefined
-      ? undefined
-      : device.createRenderPipeline({
+  const casterPipelines = suns.map((sun) =>
+    device.createRenderPipeline({
+      label: 'rope caster',
+      layout: device.createPipelineLayout({ label: 'rope caster', bindGroupLayouts: [casterLayout] }),
+      vertex: {
+        module: device.createShaderModule({
           label: 'rope caster',
-          layout: device.createPipelineLayout({ label: 'rope caster', bindGroupLayouts: [casterLayout] }),
-          vertex: {
-            module: device.createShaderModule({ label: 'rope caster', code: casterWgsl(shade, sun, settings) }),
-            entryPoint: 'vertex_main',
-          },
-          primitive: { topology: 'triangle-strip', cullMode: 'none' },
-          depthStencil: {
-            format: sun.depthFormat,
-            depthWriteEnabled: true,
-            depthCompare: 'less',
-            depthBiasSlopeScale: sun.slopeBias,
-          },
-        })
+          code: casterWgsl(shade?.shipMembers ?? '', sun, settings),
+        }),
+        entryPoint: 'vertex_main',
+      },
+      primitive: { topology: 'triangle-strip', cullMode: 'none' },
+      depthStencil: {
+        format: sun.depthFormat,
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+      },
+    }),
+  )
   const frame = device.createBuffer({
     label: 'rope frame',
     size: 16,
@@ -899,7 +901,7 @@ export const createRopeRenderer = (
           pass.draw(4, pointCount - 1)
         },
         cast: (pass) => {
-          if (casterPipeline === undefined || held === undefined || pointCount < 2) return
+          if (casterPipelines.length === 0 || held === undefined || pointCount < 2) return
           pass.setBindGroup(0, held.caster)
           pass.draw(4, pointCount - 1)
         },
@@ -920,7 +922,8 @@ export const createRopeRenderer = (
       })
       if (shadeGroup !== undefined) pass.setBindGroup(own + 1, shadeGroup)
     },
-    beginCast: (pass) => {
+    beginCast: (pass, sun) => {
+      const casterPipeline = casterPipelines[sun]
       if (casterPipeline !== undefined) pass.setPipeline(casterPipeline)
     },
     destroy: () => {

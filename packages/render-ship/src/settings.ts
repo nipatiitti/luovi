@@ -64,6 +64,11 @@ export interface RenderShipSettings {
   readonly bladeSamples: number
   /** Texels along the side of a ship's shadow map, which spans the sphere she lies in. */
   readonly shadowMapSize: number
+  /**
+   * Texels along the side of the close shadow map, which the ship nearest the eye has besides: it spans what of her the
+   * eye is near, some 4 m across for an eye aboard, and takes over from the other there.
+   */
+  readonly closeShadowMapSize: number
   /** How many ships have a shadow map of their own, the nearest to the eye first; a ship past them is lit unshaded. */
   readonly shadowedShips: number
   /**
@@ -72,25 +77,28 @@ export interface RenderShipSettings {
    */
   readonly shadowOffsetTexels: number
   /**
-   * Places on a ring in the shadow map at which what stands far between a point and the Sun is looked for, four
-   * texels at each and besides the four places round the point itself,
-   * and at which the point's depth is then tested over the width of the shadow's edge. More of the first finds a
-   * wire's faint shadow at more pixels, more of the second makes a wide edge's grain finer, and the first are paid at
-   * every pixel of her, the second only on such an edge.
+   * Places on a ring in the shadow map at which what stands far between a point and the Sun is looked for, four texels
+   * at each and besides the sixteen round the point itself, and places at which the map is then tested over the width
+   * of the shadow's edge. The second is also how many places tell how much of the Sun reaches the surfaces that block
+   * a point. More of the first finds a wire's faint shadow at more pixels, more of the second makes a wide edge's grain
+   * finer; the first are paid at every pixel of her, the second on such an edge and at every vertex.
    */
   readonly shadowSearchTaps: number
   readonly shadowFilterTaps: number
-  /** Texels, the least half-width of a shadow's edge, under which the map's own texels would show as steps. */
-  readonly shadowLeastTexels: number
-  /** How far a surface's depth in the shadow map is pushed back, in units of its slope across one texel. */
-  readonly shadowSlopeBias: number
   /**
    * How the sky each point of her fixed surfaces sees past them is found when she is loaded: she is looked at from
    * `directions` evenly over the sphere, each in a depth map `mapSize` texels along its side, and what is found at a
    * corner of her mesh is drawn evenly to the next, so no edge of it is left longer than `spacing`, m. A cockpit's
    * walls and a coaming change what a point sees over a few decimetres, and a decimetre between corners follows that.
+   * A surface's depth in those maps is pushed back by `slopeBias` times its slope across one texel, so that it does
+   * not hide itself.
    */
-  readonly skylight: { readonly directions: number; readonly mapSize: number; readonly spacing: number }
+  readonly skylight: {
+    readonly directions: number
+    readonly mapSize: number
+    readonly spacing: number
+    readonly slopeBias: number
+  }
 }
 
 /** White topsides, a dark blue bottom, a light grey deck, off-white sails, anodised aluminium spars and white rope. */
@@ -127,11 +135,10 @@ export const defaultRenderShipSettings: RenderShipSettings = {
   sailSegments: 8,
   bladeSamples: 24,
   shadowMapSize: 4096,
+  closeShadowMapSize: 4096,
   shadowedShips: 4,
   shadowOffsetTexels: 1.5,
   shadowSearchTaps: 8,
   shadowFilterTaps: 12,
-  shadowLeastTexels: 1.5,
-  shadowSlopeBias: 2,
-  skylight: { directions: 128, mapSize: 1024, spacing: 0.1 },
+  skylight: { directions: 128, mapSize: 1024, spacing: 0.1, slopeBias: 2 },
 }

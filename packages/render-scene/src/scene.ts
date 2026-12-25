@@ -13,10 +13,19 @@ import { createExposureMeter } from './exposure.ts'
 
 /**
  * Timed passes, in frame order. The sea's compute work and its surface each have a pass of their own so the ocean's
- * costs (FFT with post and mips, foam, surface draw) read one by one, the layers' shadow maps have theirs, and the
- * opaque layers on the sea have theirs.
+ * costs (FFT with post and mips, foam, surface draw) read one by one, the layers' shadow maps have theirs, the ones
+ * for what is near the eye apart from the rest, and the opaque layers on the sea have theirs.
  */
-const PASSES = ['ocean FFT', 'ocean foam', 'shadows', 'ocean surface', 'layers', 'scene', 'tonemap'] as const
+const PASSES = [
+  'shadows',
+  'close shadows',
+  'ocean FFT',
+  'ocean foam',
+  'ocean surface',
+  'layers',
+  'scene',
+  'tonemap',
+] as const
 type PassName = (typeof PASSES)[number]
 
 /** The camera as a layer sees it for one frame. */
@@ -55,6 +64,11 @@ export interface SceneLayer {
    * cannot share a bind group they do not both declare.
    */
   readonly shadows?: (encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined) => void
+  /** The same for finer maps the layer has of what is near the eye; it opens no pass while it has none. */
+  readonly closeShadows?: (
+    encoder: GPUCommandEncoder,
+    timestampWrites: GPURenderPassTimestampWrites | undefined,
+  ) => void
   /** Draws into an open scene pass; `sceneGroups` are the bind groups of `LayerTarget.sceneLayouts`. */
   draw(pass: GPURenderPassEncoder, sceneGroups: readonly GPUBindGroup[]): void
   /**
@@ -187,31 +201,42 @@ export const createSceneRenderer = async (
         const writes = timestamps?.writesFor(label)
         return encoder.beginComputePass({ label, ...(writes && { timestampWrites: writes }) })
       }
+      // The shadow maps come before the sea's work: the GPU runs one pass's vertices beside another's pixels, and a map
+      // that waited for the sea's passes would be timed with the wait.
+      // The layers' passes of either kind are timed as one: the first layer's first pass stamps the start and the last
+      // layer's last pass the end.
+      const castShadows = (label: PassName, casters: readonly NonNullable<SceneLayer['shadows']>[]): void => {
+        if (casters.length === 0) emptyPass(label).end()
+        const writes = timestamps?.writesFor(label)
+        casters.forEach((encode, i) => {
+          const first = i === 0
+          const last = i === casters.length - 1
+          encode(
+            encoder,
+            writes === undefined || !(first || last)
+              ? undefined
+              : {
+                  querySet: writes.querySet,
+                  ...(first && { beginningOfPassWriteIndex: writes.beginningOfPassWriteIndex }),
+                  ...(last && { endOfPassWriteIndex: writes.endOfPassWriteIndex }),
+                },
+          )
+        })
+      }
+      castShadows(
+        'shadows',
+        content.layers.flatMap((layer) => layer.shadows ?? []),
+      )
+      castShadows(
+        'close shadows',
+        content.layers.flatMap((layer) => layer.closeShadows ?? []),
+      )
       const fftPass = emptyPass('ocean FFT')
       content.sea?.compute?.fft(fftPass)
       fftPass.end()
       const foam = content.sea?.compute?.foam
       if (foam === undefined) emptyPass('ocean foam').end()
       else foam(encoder, timestamps?.writesFor('ocean foam'))
-      // The layers' shadow passes are timed as one: the first layer's first pass stamps the start and the last layer's
-      // last pass the end.
-      const casters = content.layers.flatMap((layer) => (layer.shadows === undefined ? [] : [layer.shadows]))
-      if (casters.length === 0) emptyPass('shadows').end()
-      const shadowWrites = timestamps?.writesFor('shadows')
-      casters.forEach((encode, i) => {
-        const first = i === 0
-        const last = i === casters.length - 1
-        encode(
-          encoder,
-          shadowWrites === undefined || !(first || last)
-            ? undefined
-            : {
-                querySet: shadowWrites.querySet,
-                ...(first && { beginningOfPassWriteIndex: shadowWrites.beginningOfPassWriteIndex }),
-                ...(last && { endOfPassWriteIndex: shadowWrites.endOfPassWriteIndex }),
-              },
-        )
-      })
       // The sea clears the target and draws first, alone, so its timestamp is the surface draw and nothing else. The
       // layers then depth-test against it, the sky fills only what is still at the far plane, and the markers
       // depth-test against everything drawn.

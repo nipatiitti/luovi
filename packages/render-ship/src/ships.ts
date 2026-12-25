@@ -36,7 +36,17 @@ import type { SurfaceHeight } from './rope-tails.ts'
 import { createRopeRenderer, type RopeWriter, type ShipRopes } from './ropes.ts'
 import { createRouteSolver, type ShipRoutes, writeRoutes } from './routes.ts'
 import { defaultRenderShipSettings, type Finish, type RenderShipSettings } from './settings.ts'
-import { boundOf, SHADOW_FLOATS, type ShadowLookup, shadowWgsl, writeShadow } from './shadow.ts'
+import {
+  acrossSun,
+  boundOf,
+  closeFit,
+  closeShare,
+  SHADOW_FLOATS,
+  type ShadowLookup,
+  shadowWgsl,
+  squareOf,
+  writeShadow,
+} from './shadow.ts'
 import { createSkylightBaker, SEEN_FLOATS, seenWgsl, type SkylightSettings } from './skylight.ts'
 
 // Every ship of a loaded world, drawn from the definition the physics reads (ADR 0016) and from one published slot: her
@@ -98,10 +108,12 @@ export interface ShipRenderer {
   /** Whether there is a ship to shade, so `shadows` opens a pass once `prepare` has run. */
   readonly casts: boolean
   /**
-   * Draws the nearest ships into their shadow maps, a pass each, as `prepare` laid them out; before `draw`.
+   * Draws the nearest ships into their whole-ship shadow maps, a pass each, as `prepare` laid them out; before `draw`.
    * `timestampWrites` spans the passes: its start on the first, its end on the last.
    */
   shadows(encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined): void
+  /** The same for the close map of the ship nearest the eye, in one pass, or none while no ship has one. */
+  closeShadow(encoder: GPUCommandEncoder, timestampWrites: GPURenderPassTimestampWrites | undefined): void
   /** Encodes every ship into an open scene pass; `sceneGroups` are the bind groups for `sceneLayouts`. */
   draw(pass: GPURenderPassEncoder, sceneGroups: readonly GPUBindGroup[]): void
   /** Encodes every ship's ropes into a scene pass that already holds the sky, which a thin rope is blended over. */
@@ -110,16 +122,18 @@ export interface ShipRenderer {
 }
 
 /**
- * Floats of the WGSL `Ship` uniform before her shadow map's: the view-projection from the body origin, the
+ * Floats of the WGSL `Ship` uniform before her shadow maps': the view-projection from the body origin, the
  * body-to-world rotation as three padded columns, the body origin from the eye, and the design waterline.
  */
 const POSE_FLOATS = 16 + 12 + 4 + 4
 /**
- * Floats of what follows her shadow map's: the mean colour of her own surfaces, padded, then the grid her ropes read
+ * Floats of what follows her shadow maps': the mean colour of her own surfaces, padded, then the grid her ropes read
  * her light on, its first point and spacing and its points along each axis.
  */
 const OWN_FLOATS = 12
-const SHIP_FLOATS = POSE_FLOATS + SHADOW_FLOATS + OWN_FLOATS
+const CLOSE_AT = POSE_FLOATS + SHADOW_FLOATS
+const OWN_AT = CLOSE_AT + SHADOW_FLOATS
+const SHIP_FLOATS = OWN_AT + OWN_FLOATS
 
 const SHADOW_FORMAT: GPUTextureFormat = 'depth32float'
 
@@ -134,6 +148,9 @@ const shipShadeMembers = /* wgsl */ `
   // frame), a texel's width in metres and in map widths.
   shadow: mat4x4f,
   shadow_lookup: vec4f,
+  // The same of her close shadow map, then the share of her light read from it: nothing for a ship without one.
+  close_shadow: mat4x4f,
+  close_shadow_lookup: vec4f,
   // The mean colour of her own fixed surfaces, which light a point of her where they stand between it and the sky.
   own_colour: vec4f,
   // The grid of points over her her ropes read her light on: the first in the body frame with the spacing, m, then
@@ -170,13 +187,18 @@ fn placed(index: u32, instance: u32) -> vec3f {
 }
 `
 
-/** Her depth from the Sun: the same vertices, laid in the map by the matrix her picture reads the map with. */
-const casterWgsl = /* wgsl */ `
+/** The members of `Ship` that hold the matrix of each of her shadow maps, the whole-ship one first. */
+const SHADOW_MATRICES = ['shadow', 'close_shadow'] as const
+const WHOLE = 0
+const CLOSE = 1
+
+/** Her depth from the Sun: the same vertices, laid in a map by the `matrix` her picture reads that map with. */
+const casterWgsl = (matrix: string): string => /* wgsl */ `
 ${shipDataWgsl(0)}
 
 @vertex
 fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32) -> @builtin(position) vec4f {
-  return ship.shadow * vec4f(ship.rotation * placed(index, instance), 1.0);
+  return ship.${matrix} * vec4f(ship.rotation * placed(index, instance), 1.0);
 }
 `
 
@@ -251,10 +273,26 @@ fn sails_light(point: vec3f, normal: vec3f, to_sun: vec3f, square_on: vec3f, lev
 }
 `
 
+/**
+ * WGSL for the share of the Sun the fixed surfaces that block a point have: `blockers_sunlit`. It expects the `ship`
+ * uniform and `sunlit_share` of `shadowWgsl`.
+ */
+const blockersWgsl = (settings: RenderShipSettings): string => /* wgsl */ `
+const LIGHT_SPACING: f32 = ${settings.skylight.spacing.toFixed(4)};
+
+// The share of the Sun the fixed surfaces that block a point have, their middle at \`middle\` in the body frame and
+// \`off\` metres from the point. All that is known of them is that middle, so they are taken to fill the ball round it
+// that reaches the point, and to have the share of the Sun that reaches the ball. What a point is lit by is drawn
+// evenly between points LIGHT_SPACING apart, which cannot show anything finer, so the ball is no smaller than that:
+// under it a shadow's edge would be found at one point and missed at the next, and be drawn as the triangles between.
+fn blockers_sunlit(middle: vec3f, off: f32) -> f32 {
+  return sunlit_share(ship.rotation * middle, max(off, LIGHT_SPACING));
+}
+`
+
 const skylightOf = (settings: RenderShipSettings): SkylightSettings => ({
   ...settings.skylight,
   offsetTexels: settings.shadowOffsetTexels,
-  slopeBias: settings.shadowSlopeBias,
 })
 
 /**
@@ -264,6 +302,7 @@ const skylightOf = (settings: RenderShipSettings): SkylightSettings => ({
  */
 const ropeLightWgsl = (group: number, settings: RenderShipSettings): string => /* wgsl */ `
 ${seenWgsl(skylightOf(settings))}
+${blockersWgsl(settings)}
 ${sailLightWgsl(group, 4, settings)}
 @group(${String(group)}) @binding(3) var<storage, read> volume: array<Seen>;
 
@@ -300,7 +339,7 @@ fn shade_light(world: vec3f, relative: vec3f, normal: vec3f) -> vec4f {
   let off = length(found.toward);
   let blockers = sails_light(middle, select(facing, -found.toward / off, off > 0.0), to_sun, square_on, level);
   let own = ship.own_colour.rgb
-    * (0.25 * square_on * sunlit_at(ship.rotation * middle) + blockers.light + 0.5 * level * found.sky);
+    * (0.25 * square_on * blockers_sunlit(middle, off) + blockers.light + 0.5 * level * found.sky);
   return vec4f(own * found.blocked + cloth.light * found.sky, found.sky * (1.0 - cloth.share));
 }
 `
@@ -309,15 +348,15 @@ const shadowLookupOf = (settings: RenderShipSettings): ShadowLookup => ({
   offsetTexels: settings.shadowOffsetTexels,
   searchTaps: settings.shadowSearchTaps,
   filterTaps: settings.shadowFilterTaps,
-  leastTexels: settings.shadowLeastTexels,
 })
 
 const shipWgsl = (sceneWgsl: string, group: number, settings: RenderShipSettings): string => /* wgsl */ `
 ${sceneWgsl}
 ${shipDataWgsl(group)}
-${shadowWgsl(group, { map: 2, compare: 3, depths: 9 }, shadowLookupOf(settings))}
+${shadowWgsl(group, { map: 2, close: 10, compare: 3, depths: 9 }, shadowLookupOf(settings))}
 ${reflectionWgsl(settings.sea)}
 ${seenWgsl(skylightOf(settings))}
+${blockersWgsl(settings)}
 
 const HULL: u32 = ${String(MATERIAL.hull)}u;
 const BLADE: u32 = ${String(MATERIAL.blade)}u;
@@ -483,11 +522,11 @@ fn vertex_main(@builtin(vertex_index) index: u32, @builtin(instance_index) insta
     cloth.light,
     // A convex body's mean projected area is a quarter of its surface (Cauchy), so its faces are lit on the mean by
     // a quarter of the Sun's irradiance square on, and faces turned every way see on the mean half the sky. The
-    // surfaces that block this point are taken to have the Sun where the middle of them has it: a shaded wall is lit
-    // by the sunlit seat it faces, and a well in a sail's shadow by nothing of the Sun's. Her sails light them as
-    // they light a face at that middle turned back toward the point, which is what a seat under the mainsail gives
-    // the wall beside it.
-    ship.own_colour.rgb * (0.25 * square_on * sunlit_at(ship.rotation * middle) + blockers.light),
+    // surfaces that block this point have the Sun as far as it reaches the space round the middle of them: a shaded
+    // wall is lit by the sunlit seat it faces, and a well in a sail's shadow by nothing of the Sun's. Her sails light
+    // them as they light a face at that middle turned back toward the point, which is what a seat under the mainsail
+    // gives the wall beside it.
+    ship.own_colour.rgb * (0.25 * square_on * blockers_sunlit(middle, off) + blockers.light),
     ship.own_colour.rgb * 0.5 * level,
   );
 }
@@ -557,8 +596,7 @@ fn fragment_main(in: Varying) -> @location(0) vec4f {
   let light = sun_and_sky_irradiance(world, normal);
   let sees_sun = sun_visibility(in.relative, face, in.position.xy);
   let sun = light.sun * sees_sun;
-  // Her fixed surfaces round the point have the Sun where the middle of them stands in it, and are taken to see as
-  // much of the sky as the point does.
+  // Her fixed surfaces round the point are taken to see as much of the sky as the point does.
   let own_light = in.own_sun + in.own_sky * in.sky.x;
   // The sky lights the face by the share of it the face sees past her fixed surfaces and her sails, and those light
   // it where they stand in the way. Her sails stand over her as the sky does, so her fixed surfaces are taken to
@@ -607,6 +645,8 @@ interface HullBuffers {
   readonly ownColour: Vec3
   /** The corners of the box her hull and blades lie in, body frame, for the sphere her shadow map is fitted to. */
   readonly corners: readonly Vec3[]
+  /** Points of her fixed surfaces above her design waterline, body frame, three floats each: what an eye comes near. */
+  readonly surface: Float32Array
   readonly vertices: GPUBuffer
   readonly indices: GPUBuffer
   /** Indices of what stands still in the body frame; what is posed follows, each a range of its own. */
@@ -675,7 +715,6 @@ interface Drawn {
   readonly ropes: ShipRopes
 }
 
-/** The shadow maps of the ships that have one, a layer each, and what reads and writes them. */
 /** What points over a ship see past her fixed surfaces, on a grid in the body frame. */
 interface LightVolume {
   /** One WGSL `Seen` a point, x running fastest and z slowest. */
@@ -689,8 +728,11 @@ interface LightVolume {
   readonly size: Vec3
 }
 
+/** The whole-ship shadow maps of the ships that have one, a layer each, and the close one of the ship nearest the eye. */
 interface ShadowMaps {
   readonly texture: GPUTexture
+  readonly close: GPUTexture
+  readonly closeView: GPUTextureView
   /** Every layer, as the picture samples them. */
   readonly all: GPUTextureView
   /** One view a layer, as a pass draws into it. */
@@ -794,6 +836,20 @@ const boxOf = (mesh: Mesh): { readonly low: Vec3; readonly high: Vec3 } => {
   return { low, high }
 }
 
+/**
+ * The vertices of `mesh` over the plane `z` + `slope` x, one for each cell of a grid `spacing` wide: enough of a mesh with
+ * no longer edges to say where its surfaces are to within a cell.
+ */
+const surfacePoints = (mesh: Mesh, z: number, slope: number, spacing: number): Float32Array => {
+  const cells = new Map<string, Vec3>()
+  for (let at = 0; at < mesh.vertices.length; at += VERTEX_FLOATS) {
+    const p: Vec3 = [mesh.vertices[at] ?? 0, mesh.vertices[at + 1] ?? 0, mesh.vertices[at + 2] ?? 0]
+    if (p[2] < z + slope * p[0]) continue
+    cells.set(p.map((value) => Math.floor(value / spacing)).join(' '), p)
+  }
+  return Float32Array.from([...cells.values()].flat())
+}
+
 /** The corners of the box that holds every vertex of `meshes` and of the dressing's turning `parts`, body frame. */
 const boxCorners = (meshes: HullMeshes, parts: readonly TurningPart[]): readonly Vec3[] => {
   const low = [Infinity, Infinity, Infinity]
@@ -837,6 +893,11 @@ export const createShipRenderer = (
       { binding: 7, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       { binding: 8, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+      {
+        binding: 10,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+        texture: { sampleType: 'depth', viewDimension: '2d-array' },
+      },
     ],
   })
   const casterLayout = device.createBindGroupLayout({
@@ -881,6 +942,7 @@ export const createShipRenderer = (
       // Her light on a grid of points over her, and her sails, which a rope in her shade is lit by.
       { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+      { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
     ],
   })
   const ropeRenderer = createRopeRenderer(target, {
@@ -889,34 +951,37 @@ export const createShipRenderer = (
     shade: {
       shipMembers: shipShadeMembers,
       wgsl: (group) =>
-        shadowWgsl(group, { map: 0, compare: 1, depths: 2 }, shadowLookupOf(settings)) + ropeLightWgsl(group, settings),
+        shadowWgsl(group, { map: 0, close: 5, compare: 1, depths: 2 }, shadowLookupOf(settings)) +
+        ropeLightWgsl(group, settings),
       layout: ropeShadeLayout,
-      // Her ropes cast into the map her own surfaces do, by its matrix and no narrower than one of its texels.
-      sun: {
-        matrix: 'ship.shadow',
-        texel: 'ship.shadow_lookup.y',
+      // Her ropes cast into the maps her own surfaces do, by each one's matrix and no narrower than one of its texels.
+      suns: SHADOW_MATRICES.map((matrix) => ({
+        matrix: `ship.${matrix}`,
+        texel: `ship.${matrix}_lookup.y`,
         depthFormat: SHADOW_FORMAT,
-        slopeBias: settings.shadowSlopeBias,
+      })),
+    },
+  })
+  // Depth alone, nearest the Sun kept. No depth is pushed back: the lookup follows the slope of the face it lights.
+  const casterPipelineFor = (matrix: string): GPURenderPipeline =>
+    device.createRenderPipeline({
+      label: 'ship caster',
+      layout: device.createPipelineLayout({ label: 'ship caster', bindGroupLayouts: [casterLayout] }),
+      vertex: {
+        module: device.createShaderModule({ label: 'ship caster', code: casterWgsl(matrix) }),
+        entryPoint: 'vertex_main',
       },
-    },
-  })
-  // Depth alone, nearest the Sun kept. A surface that slopes away from the Sun spans a range of depth within one texel,
-  // so its stored depth is pushed back in proportion to that slope, or it would shade itself in stripes.
-  const casterPipeline = device.createRenderPipeline({
-    label: 'ship caster',
-    layout: device.createPipelineLayout({ label: 'ship caster', bindGroupLayouts: [casterLayout] }),
-    vertex: {
-      module: device.createShaderModule({ label: 'ship caster', code: casterWgsl }),
-      entryPoint: 'vertex_main',
-    },
-    primitive: { topology: 'triangle-list', cullMode: 'none' },
-    depthStencil: {
-      format: SHADOW_FORMAT,
-      depthWriteEnabled: true,
-      depthCompare: 'less',
-      depthBiasSlopeScale: settings.shadowSlopeBias,
-    },
-  })
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: {
+        format: SHADOW_FORMAT,
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+      },
+    })
+  const casterPipelines = [
+    casterPipelineFor(SHADOW_MATRICES[WHOLE]),
+    casterPipelineFor(SHADOW_MATRICES[CLOSE]),
+  ] as const
 
   /** The renderer's own materials as `Paint` rows, in the order of `MATERIAL`. */
   const ownPaints = (): number[] => {
@@ -938,11 +1003,7 @@ export const createShipRenderer = (
         ...[0, 0, 0, 0, 0, 0],
       ])
   }
-  const skylight = createSkylightBaker(device, {
-    ...settings.skylight,
-    offsetTexels: settings.shadowOffsetTexels,
-    slopeBias: settings.shadowSlopeBias,
-  })
+  const skylight = createSkylightBaker(device, skylightOf(settings))
   // What her rig is drawn with in place of her sails: none, since a sail does not light itself or her spars here.
   const noSails = device.createBuffer({
     label: 'no sails',
@@ -1039,6 +1100,8 @@ export const createShipRenderer = (
     })
     device.queue.writeBuffer(indices, 0, whole.indices)
     const corners = boxCorners(meshes, dressed?.turning ?? [])
+    const { flotation } = definition.hull.waveDrag
+    const surface = surfacePoints(meshes.fixed, flotation.z, Math.tan(flotation.trim), settings.skylight.spacing)
     const lookedAt = { vertices, indices, indexCount: meshes.fixed.indices.length }
     // The grid her ropes read her light on fills the box of her fixed surfaces, its points as far apart as the corners
     // of those surfaces are drawn, and facing up: the light a rope lying on her deck has is mostly what falls on its
@@ -1091,6 +1154,7 @@ export const createShipRenderer = (
       },
       ownColour: meanColour(meshes.fixed, paintData),
       corners,
+      surface,
       vertices,
       indices,
       indexCount: meshes.fixed.indices.length,
@@ -1106,10 +1170,39 @@ export const createShipRenderer = (
     })
   }
 
+  /** Draws one ship's depth from the Sun into one of her maps, `map` its place among `SHADOW_MATRICES`. */
+  const castInto = (
+    encoder: GPUCommandEncoder,
+    entry: Drawn,
+    map: typeof WHOLE | typeof CLOSE,
+    view: GPUTextureView,
+    timestampWrites: GPURenderPassTimestampWrites | undefined,
+  ): void => {
+    const pass = encoder.beginRenderPass({
+      label: `${entry.ship.regions.instance} ${map === CLOSE ? 'close ' : ''}shadow`,
+      colorAttachments: [],
+      depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+      ...(timestampWrites && { timestampWrites }),
+    })
+    pass.setPipeline(casterPipelines[map])
+    pass.setBindGroup(0, entry.hullCaster)
+    pass.setIndexBuffer(entry.hull.indices, 'uint32')
+    pass.drawIndexed(entry.hull.indexCount)
+    drawPosed(pass, entry)
+    pass.setBindGroup(0, entry.rigCaster)
+    pass.draw(entry.plan.vertexCount)
+    // The ropes last: they bring a pipeline and a group of their own.
+    ropeRenderer.beginCast(pass, map)
+    entry.ropes.cast(pass)
+    pass.end()
+  }
+
   let drawn: Drawn[] = []
   let maps: ShadowMaps | undefined
   // The ships that have a map this frame, in layer order, as `prepare` chose them.
   let shadowed: readonly Drawn[] = []
+  // The ship that has the close map this frame, and half the map's side, m.
+  let close: { readonly entry: Drawn; readonly half: number } | undefined
   const release = (): void => {
     for (const ship of drawn) {
       ship.uniform.destroy()
@@ -1121,19 +1214,32 @@ export const createShipRenderer = (
     }
     drawn = []
     shadowed = []
+    close = undefined
     maps?.texture.destroy()
+    maps?.close.destroy()
     maps = undefined
   }
   const createMaps = (count: number): ShadowMaps => {
-    const texture = device.createTexture({
-      label: 'ship shadows',
-      size: [settings.shadowMapSize, settings.shadowMapSize, count],
-      format: SHADOW_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    })
+    const [texture, close] = [
+      device.createTexture({
+        label: 'ship shadows',
+        size: [settings.shadowMapSize, settings.shadowMapSize, count],
+        format: SHADOW_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      }),
+      device.createTexture({
+        label: 'close ship shadow',
+        size: [settings.closeShadowMapSize, settings.closeShadowMapSize, 1],
+        format: SHADOW_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      }),
+    ]
     const all = texture.createView({ dimension: '2d-array' })
     return {
       texture,
+      close,
+      // One layer, seen as an array so that one function reads either map.
+      closeView: close.createView({ dimension: '2d-array' }),
       all,
       layers: Array.from({ length: count }, (_, layer) =>
         texture.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }),
@@ -1216,6 +1322,7 @@ export const createShipRenderer = (
               { binding: 7, resource: { buffer: seen } },
               { binding: 8, resource: { buffer: cloth } },
               { binding: 9, resource: shadowDepths },
+              { binding: 10, resource: created.closeView },
             ],
           })
         const caster = (label: string, vertices: GPUBuffer): GPUBindGroup =>
@@ -1257,6 +1364,7 @@ export const createShipRenderer = (
               { binding: 2, resource: shadowDepths },
               { binding: 3, resource: { buffer: hull.volume.seen } },
               { binding: 4, resource: { buffer: sails } },
+              { binding: 5, resource: created.closeView },
             ],
           }),
           hullGroup: group(`${ship.regions.instance} hull`, hull.vertices, hull.seen, sails),
@@ -1276,6 +1384,9 @@ export const createShipRenderer = (
       }
       shadowed = [...drawn].sort((a, b) => fromEye(a) - fromEye(b)).slice(0, maps?.layers.length ?? 0)
       ropeRenderer.prepare(view.viewportHeight)
+      const across = acrossSun(view.sunDirection)
+      const held = close
+      close = undefined
       for (const entry of drawn) {
         const { ship, plan, uniformData, rigData } = entry
         const body = bodies.get(entry) ?? readShipBody(slot.state, ship)
@@ -1288,9 +1399,9 @@ export const createShipRenderer = (
         uniformData.set([origin[0] - view.eye[0], origin[1] - view.eye[1], origin[2] - view.eye[2]], 28)
         const { flotation } = ship.definition.hull.waveDrag
         uniformData.set([flotation.z, Math.tan(flotation.trim), 0, 0], 32)
-        uniformData.set(entry.hull.ownColour, POSE_FLOATS + SHADOW_FLOATS)
+        uniformData.set(entry.hull.ownColour, OWN_AT)
         const { volume } = entry.hull
-        uniformData.set([...volume.origin, volume.spacing, ...volume.size, 0], POSE_FLOATS + SHADOW_FLOATS + 4)
+        uniformData.set([...volume.origin, volume.spacing, ...volume.size, 0], OWN_AT + 4)
 
         const helm = entry.helm === undefined ? 0 : readControl(slot.state, ship, entry.helm).current
         const { rigNodes, strips, spars, sections } = ship.regions.derived
@@ -1304,6 +1415,11 @@ export const createShipRenderer = (
           (rotation[3] ?? 0) * p[0] + (rotation[4] ?? 0) * p[1] + (rotation[5] ?? 0) * p[2],
           (rotation[6] ?? 0) * p[0] + (rotation[7] ?? 0) * p[1] + (rotation[8] ?? 0) * p[2],
         ]
+        const toBody = (p: Vec3): Vec3 => [
+          (rotation[0] ?? 0) * p[0] + (rotation[3] ?? 0) * p[1] + (rotation[6] ?? 0) * p[2],
+          (rotation[1] ?? 0) * p[0] + (rotation[4] ?? 0) * p[1] + (rotation[7] ?? 0) * p[2],
+          (rotation[2] ?? 0) * p[0] + (rotation[5] ?? 0) * p[1] + (rotation[8] ?? 0) * p[2],
+        ]
         const published = [rigNodes, strips, spars].flatMap((region) => {
           const values = read(region)
           return Array.from({ length: values.length / 3 }, (_, i): Vec3 => [
@@ -1313,15 +1429,38 @@ export const createShipRenderer = (
           ])
         })
         const bound = boundOf([...entry.hull.corners, ...published].map(toWorld))
-        writeShadow(
-          uniformData,
-          POSE_FLOATS,
-          shadowed.indexOf(entry),
-          view.sunDirection,
-          origin,
-          bound,
-          settings.shadowMapSize,
-        )
+        const whole = squareOf(bound, across)
+        writeShadow(uniformData, POSE_FLOATS, view.sunDirection, bound, whole, {
+          layer: shadowed.indexOf(entry),
+          size: settings.shadowMapSize,
+          share: 1,
+        })
+        // The ship nearest the eye has a close map while the eye is near enough for it to show.
+        uniformData.fill(0, CLOSE_AT, OWN_AT)
+        if (entry === shadowed[0]) {
+          const eye = toBody(sub(view.eye, origin))
+          const [u, v] = across
+          const fit = closeFit(
+            entry.hull.surface,
+            eye,
+            // The view-projection's last row is the way the eye looks: clip w is the distance along it.
+            toBody([uniformData[3] ?? 0, uniformData[7] ?? 0, uniformData[11] ?? 0]),
+            [toBody(u), toBody(v)],
+            held?.entry === entry ? held.half : undefined,
+          )
+          // The clip-space height of a unit of view-space height, whose frame the view-projection's row is a turn of.
+          const height = Math.hypot(uniformData[1] ?? 0, uniformData[5] ?? 0, uniformData[9] ?? 0)
+          const pixel = 2 / (height * view.viewportHeight)
+          const share = closeShare(fit.nearest, (2 * whole.half) / settings.shadowMapSize, pixel)
+          if (share > 0) {
+            close = { entry, half: fit.square.half }
+            writeShadow(uniformData, CLOSE_AT, view.sunDirection, bound, fit.square, {
+              layer: 0,
+              size: settings.closeShadowMapSize,
+              share,
+            })
+          }
+        }
         device.queue.writeBuffer(entry.uniform, 0, uniformData)
         writeRig(
           plan,
@@ -1419,24 +1558,12 @@ export const createShipRenderer = (
                 ...(first && { beginningOfPassWriteIndex: timestampWrites.beginningOfPassWriteIndex }),
                 ...(last && { endOfPassWriteIndex: timestampWrites.endOfPassWriteIndex }),
               }
-        const pass = encoder.beginRenderPass({
-          label: `${entry.ship.regions.instance} shadow`,
-          colorAttachments: [],
-          depthStencilAttachment: { view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
-          ...(timing && { timestampWrites: timing }),
-        })
-        pass.setPipeline(casterPipeline)
-        pass.setBindGroup(0, entry.hullCaster)
-        pass.setIndexBuffer(entry.hull.indices, 'uint32')
-        pass.drawIndexed(entry.hull.indexCount)
-        drawPosed(pass, entry)
-        pass.setBindGroup(0, entry.rigCaster)
-        pass.draw(entry.plan.vertexCount)
-        // The ropes last: they bring a pipeline and a group of their own.
-        ropeRenderer.beginCast(pass)
-        entry.ropes.cast(pass)
-        pass.end()
+        castInto(encoder, entry, WHOLE, view, timing)
       })
+    },
+    closeShadow: (encoder, timestampWrites) => {
+      if (close === undefined || maps === undefined) return
+      castInto(encoder, close.entry, CLOSE, maps.closeView, timestampWrites)
     },
     draw: (pass, sceneGroups) => {
       if (drawn.length === 0) return
